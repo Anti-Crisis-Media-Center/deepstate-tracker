@@ -37,8 +37,10 @@ CLOSED_PREV = [_YDAY - timedelta(days=DAYS + i) for i in range(DAYS)]   # сті
 
 
 def closed_label() -> str:
+    # 28.11.2026: «за вчора (27.11)» – щоб не плутати охоплення сторінки (вчорашній повний день)
+    # з дописами нижче (останні 24 год)
     a, b = min(CLOSED), max(CLOSED)
-    return f"за {b:%d.%m}" if a == b else f"за {a:%d.%m}–{b:%d.%m}"
+    return f"за вчора ({b:%d.%m})" if a == b else f"за {a:%d.%m}–{b:%d.%m}"
 
 
 def log(m):
@@ -73,6 +75,53 @@ def is_deepstate(text: str) -> bool:
     # з хвилі 2 – «Донеччина на мапі DeepState»; раніше такі рахувалися як «інші дописи»
     first = (text or "").lstrip().split("\n", 1)[0]
     return first.startswith("DeepState") or "на мапі DeepState" in first
+
+
+def is_memorial(text: str) -> bool:
+    # «Хвилина мовчання» (memorial-bot): допис починається з «🕯 Щодня о 9:00 Україна хвилиною мовчання…»
+    first = (text or "").lstrip().split("\n", 1)[0]
+    return first.startswith("🕯") or "хвилиною мовчання вшановує" in first
+
+
+def _kartky_keys() -> set[str]:
+    """Посилання на опубліковані листівки (data/kartky_state.json → done) — ключі для впізнавання дописів:
+    id допису FB («сторінка_допис»), код допису Instagram/Threads. Текст листівок спільного початку не має."""
+    import json
+    import re
+    keys: set[str] = set()
+    try:
+        done = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kartky_state.json"))
+                         ).get("done", {})
+    except Exception as e:  # noqa: BLE001
+        log(f"Листівки: не вдалося прочитати стан ({e})")
+        return keys
+    for nets in done.values():
+        for url in (nets or {}).values() if isinstance(nets, dict) else []:
+            m = re.search(r"facebook\.com/(\d+_\d+)", str(url)) or re.search(r"/(?:p|reel|post)/([\w-]+)", str(url))
+            if m:
+                keys.add(m.group(1))
+    return keys
+
+
+_KARTKY = None
+
+
+def is_kartka(p: dict) -> bool:
+    global _KARTKY
+    if _KARTKY is None:
+        _KARTKY = _kartky_keys()
+    if p.get("id") and p["id"] in _KARTKY:
+        return True
+    import re
+    m = re.search(r"/(?:p|reel|post)/([\w-]+)", p.get("url") or "")
+    return bool(m and m.group(1) in _KARTKY)
+
+
+# рубрики, які звіт показує окремими рядками (28.11.2026: раніше – лише DeepState, а меморіал і листівки
+# губилися, якщо не потрапляли в топ-3)
+RUBRICS = [("🗺 DeepState", lambda p: is_deepstate(p["text"])),
+           ("🕯 Меморіал", lambda p: is_memorial(p["text"])),
+           ("🗓 Листівки", is_kartka)]
 
 
 def _metric(js) -> int | None:
@@ -133,11 +182,45 @@ def facebook(PAGE_ID: str = PAGE_ID):
             reach = _metric(get(f"{G}/{p['id']}/insights", metric=metric, access_token=ptok))
             if reach is not None:
                 break
-        out["posts"].append({"text": p.get("message", ""), "url": p.get("permalink_url"),
+        out["posts"].append({"id": p.get("id"), "text": p.get("message", ""), "url": p.get("permalink_url"),
                              "reach": reach, "eng": eng,
                              "react": (p.get("reactions") or {}).get("summary", {}).get("total_count", 0),
                              "comm": (p.get("comments") or {}).get("summary", {}).get("total_count", 0)})
+    _fb_reels(PAGE_ID, ptok, out["posts"])
     return out
+
+
+def _fb_reels(page_id: str, ptok: str, posts: list) -> None:
+    """Reels сторінки (28.11.2026): /posts їх може не віддавати, тож добираємо окремо й не дублюємо.
+    Будь-яка помилка тут лише пишеться в журнал і звіт не ламає."""
+    try:
+        js = get(f"{G}/{page_id}/video_reels", fields="id,description,created_time,permalink_url",
+                 since=int(SINCE.timestamp()), limit=25, access_token=ptok)
+        if "error" in js:
+            log(f"FB Reels ({page_id}): {js['error'].get('message')}")
+            return
+        n = 0
+        for v in js.get("data", []):
+            ct = v.get("created_time")
+            if ct and datetime.fromisoformat(ct.replace("+0000", "+00:00")) < SINCE:
+                continue
+            vid = str(v.get("id"))
+            if any(str(p.get("id", "")).endswith("_" + vid) for p in posts):
+                continue   # уже є серед дописів
+            reach = None
+            for metric in ("post_impressions_unique", "blue_reels_play_count"):
+                reach = _metric(get(f"{G}/{vid}/video_insights", metric=metric, access_token=ptok))
+                if reach is not None:
+                    break
+            url = v.get("permalink_url") or ""
+            if url.startswith("/"):
+                url = "https://www.facebook.com" + url
+            posts.append({"id": vid, "text": v.get("description") or "", "url": url or None, "reach": reach,
+                          "eng": 0, "react": 0, "comm": 0, "reel": True})
+            n += 1
+        log(f"FB Reels ({page_id}): додано {n}")
+    except Exception as e:  # noqa: BLE001
+        log(f"FB Reels ({page_id}): {e}")
 
 
 # ============================ INSTAGRAM ============================
@@ -162,7 +245,7 @@ def instagram():
         if ts < SINCE:
             continue
         reach = _metric(get(f"{G}/{m['id']}/insights", metric="reach", access_token=ptok))
-        out["posts"].append({"text": m.get("caption", ""), "url": m.get("permalink"), "reach": reach,
+        out["posts"].append({"id": m.get("id"), "text": m.get("caption", ""), "url": m.get("permalink"), "reach": reach,
                              "eng": (m.get("like_count") or 0) + (m.get("comments_count") or 0),
                              "react": m.get("like_count") or 0, "comm": m.get("comments_count") or 0})
     return out
@@ -219,7 +302,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     lines.append(f"Підписники: {fmt(d.get('followers'))}"
                  + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else ""))
     posts = d["posts"]
-    lines.append(f"Дописів {'за тиждень' if DAYS == 7 else 'за добу' if DAYS == 1 else f'за {DAYS} дн.'}: {len(posts)}")
+    lines.append(f"Дописів {'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.'}: {len(posts)}")
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
         lines.append(f"Реакції: {fmt(sum(p.get('react', 0) for p in posts))} · "
                      f"коментарі: {fmt(sum(p.get('comm', 0) for p in posts))}")
@@ -229,16 +312,22 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         val = f"{fmt(p['reach'])} охопл." if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
         if p.get("comm"):
             val += f", коментарі: {fmt(p['comm'])}"
-        name = short(p["text"])
+        name = ("🎬 Reels: " if p.get("reel") else "") + short(p["text"])
         lines.append(f"{i}. <a href=\"{p['url']}\">{name}</a> — {val}" if p.get("url") else f"{i}. {name} — {val}")
-    ds = [p for p in posts if is_deepstate(p["text"])]
-    if ds:
-        avg = sum((p["reach"] or 0) for p in ds) / len(ds)
-        others = [p for p in posts if not is_deepstate(p["text"])]
-        avg_o = sum((p["reach"] or 0) for p in others) / len(others) if others else 0
-        lines.append(f"🗺 DeepState: {len(ds)} доп., середнє охоплення {fmt(avg)}"
-                     + (f" (інші дописи — {fmt(avg_o)})" if others else "")
-                     + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in ds))}" if any("comm" in p for p in ds) else ""))
+    in_rubric = set()
+    for label, test in RUBRICS:
+        rp = [p for p in posts if test(p)]
+        if not rp:
+            continue
+        in_rubric.update(id(p) for p in rp)
+        avg = sum((p["reach"] or 0) for p in rp) / len(rp)
+        lines.append(f"{label}: {len(rp)} доп., {'охоплення' if len(rp) == 1 else 'середнє охоплення'} {fmt(avg)}"
+                     + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in rp))}" if any("comm" in p for p in rp) else ""))
+    if in_rubric:
+        others = [p for p in posts if id(p) not in in_rubric]
+        if others:
+            avg_o = sum((p["reach"] or 0) for p in others) / len(others)
+            lines.append(f"📰 Інші дописи: {len(others)}, середнє охоплення {fmt(avg_o)}")
     return lines + [""]
 
 
