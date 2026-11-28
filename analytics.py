@@ -467,7 +467,7 @@ def _format_lines(posts: list, in_rubric: set) -> list[str]:
     ed = [p for p in posts if id(p) not in in_rubric and p.get("kind")]
     out = []
     if ed:
-        out.append("📐 Редакційні дописи за форматом (за винятком автоматичних рубрик):")
+        out.append("📐 Дописи редакції за форматом (без DeepState, Меморіалу й листівок):")
         for kind, label in FORMATS:
             kp = [p for p in ed if p["kind"] == kind]
             if not kp:
