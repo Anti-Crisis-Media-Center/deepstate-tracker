@@ -1391,14 +1391,18 @@ TIKTOK_BIG_KM2 = float(os.getenv("TIKTOK_BIG_KM2", "10"))
 TIKTOK_TAGS = "#Донеччина #DeepState #Україна #мапа"
 
 
-def _tiktok_tags(places: list[str], luhansk_changed: bool = False) -> str:
+def _tiktok_tags(places: list[str], luhansk_changed: bool = False, text: str | None = None) -> str:
     """TikTok дозволяє не більше 5 хештегів. #Луганщина – лише коли там справді були зміни,
-    щоб не обманювати очікування глядачів, які шукають новини Луганщини."""
+    щоб не обманювати очікування глядачів, які шукають новини Луганщини.
+    text (28.11.2026): лише міста, названі в самому підписі, і в тому ж порядку – інакше в хештеги
+    потрапляло, наприклад, #Добропілля, якого немає ні в тексті, ні на мапі."""
     cities = []
     for p in places:
         name = re.sub(r"\s*\(.*?\)", "", p).strip()
-        if is_city(p) and name not in cities:
+        if is_city(p) and name not in cities and (text is None or name in text):
             cities.append(name)
+    if text is not None:
+        cities.sort(key=text.find)
     base = ["#Донеччина"] + (["#Луганщина"] if luhansk_changed else []) + ["#DeepState"]
     tags = base + ["#" + re.sub(r"[\s'’ʼ-]", "", c) for c in cities[:5 - len(base)]]
     # лише справжні місця біля змін – без «доповнення» іншими містами (рішення 9.11.2026)
@@ -2096,10 +2100,11 @@ def tiktok_caption(kind: str, rows: list[dict], date_label: str) -> tuple[str, l
             places += [x.strip() for x in (r.get(f"{k}_newly_places") or "").split(";") if x.strip()]
             places += [x.strip() for x in (r.get(f"{k}_penetration_cities") or "").split(";") if x.strip()]
     span = re.sub(r"\s*20\d\d", "", date_label)
-    title = f"DeepState: підсумки тижня, {span}" if kind == "week" else f"DeepState: підсумки місяця, {date_label}"
+    title = f"DeepState: підсумки тижня, {span}" if kind == "week" else f"DeepState: підсумки місяця – {date_label[:1].lower() + date_label[1:]}"
     # 23–24.11.2026: один заклик підписатися; без рядка джерела (DeepState – у заголовку й на кадрі)
     caption = "\n".join([title, "", *body, "", SUB_CTA_TT, "",
-                          _tiktok_tags(places, any(_f(r.get("luhansk_newly_occupied_km2")) or _f(r.get("luhansk_deoccupied_km2")) for r in rows))])
+                          _tiktok_tags(places, any(_f(r.get("luhansk_newly_occupied_km2")) or _f(r.get("luhansk_deoccupied_km2")) for r in rows),
+                                      text="\n".join(body))])
     return caption, body, places
 
 
@@ -2452,7 +2457,7 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
                                                 [ig_version(x) for x in EXTRA_MAPS.get(mp, [])] if mp else None))
         # Instagram (запасний підпис, доки Reels не публікується автоматично – хвиля 2): заклик підписатися
         ig_text = (fb_text.replace(FB_WHITE_CTA, SUB_CTA_IG) + "\n\n"
-                   + _tiktok_tags(_rows_places(rows), _rows_luhansk_changed(rows)))
+                   + _tiktok_tags(_rows_places(rows), _rows_luhansk_changed(rows), text=fb_text))
         step("Instagram", lambda: ig_api.post(FB_GRAPH, *fb_page_credentials(), ig_text, s["image"], log, alert,
                                               DRY_RUN, extra_images=([ig_version(mp)] + [ig_version(x) for x in
                                                                      EXTRA_MAPS.get(mp, [])]) if mp else None))
@@ -2963,7 +2968,7 @@ def main() -> int:
     step("TikTok-позначка", lambda: tiktok_daily_flag(results, grey))
     if not quiet and IG_DAILY_POSTS:   # у стрічку Instagram щодня не публікуємо – лише сторіз (рішення Юлі 9.11)
         step("Instagram", lambda: ig_api.post(FB_GRAPH, *fb_page_credentials(),
-                                              fb_text + "\n\n" + _tiktok_tags(day_places, lug),
+                                              fb_text + "\n\n" + _tiktok_tags(day_places, lug, text=fb_text),
                                               COVER_IMAGE, log, alert, DRY_RUN,
                                               extra_images=[ig_version(day_map)] if day_map else None))
     step("Сторіз", lambda: make_and_post_story(COVER_IMAGE, _date_label(now.date()), story_blocks_daily(results,
