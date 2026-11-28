@@ -187,7 +187,34 @@ def facebook(PAGE_ID: str = PAGE_ID):
                              "react": (p.get("reactions") or {}).get("summary", {}).get("total_count", 0),
                              "comm": (p.get("comments") or {}).get("summary", {}).get("total_count", 0)})
     _fb_reels(PAGE_ID, ptok, out["posts"])
+    out["gains"] = _fb_gains(PAGE_ID, tok)
     return out
+
+
+def _fb_gains(page_id: str, tok: str) -> dict:
+    """Що дало охоплення сторінки за закриті дні звіту (28.11.2026): приріст охоплення кожного допису
+    за щоденними знімками fb_snapshot.py, хоч би коли допис опублікували."""
+    import fb_snapshot
+    name = next((n for n, pid in fb_snapshot.PAGES.items() if pid == page_id), None)
+    snaps = fb_snapshot.load()
+    if not name or not snaps:
+        return {"pending": True}
+    a, b = min(CLOSED), max(CLOSED)
+    start = a
+    while str(start) not in snaps and start <= b:   # знімків ще мало – беремо найраніший у межах періоду
+        start += timedelta(days=1)
+    if start > b:
+        return {"pending": True}
+    live = None
+    if str(b + timedelta(days=1)) not in snaps:
+        try:
+            live = {name: fb_snapshot.page_posts(page_id, tok)}
+        except Exception as e:  # noqa: BLE001
+            log(f"FB знімок наживо: {e}")
+    g = fb_snapshot.gains(snaps, name, start, b, live)
+    if g is None:
+        return {"pending": True}
+    return {"items": g, "from": start, "to": b, "partial": start != a}
 
 
 def _fb_reels(page_id: str, ptok: str, posts: list) -> None:
@@ -298,11 +325,12 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     if d.get("reach") is not None:
         lbl = f" {d['reach_label']}" if d.get("reach_label") else ""   # «Охоплення сторінки за 12.11: …»
         lines.append(f"{reach_word}{lbl}: {fmt(d['reach'])}{delta(d.get('reach'), d.get('reach_prev'))}")
+    lines += _gain_lines(d)
     import followers   # «(+2)» — зміна за період з власного щоденного запису (рішення 13.11.2026)
     lines.append(f"Підписники: {fmt(d.get('followers'))}"
                  + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else ""))
     posts = d["posts"]
-    lines.append(f"Дописів {'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.'}: {len(posts)}")
+    lines.append(f"Нові дописи {'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.'}: {len(posts)}")
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
         lines.append(f"Реакції: {fmt(sum(p.get('react', 0) for p in posts))} · "
                      f"коментарі: {fmt(sum(p.get('comm', 0) for p in posts))}")
@@ -331,6 +359,40 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     return lines + [""]
 
 
+def _gain_lines(d: dict) -> list[str]:
+    g = d.get("gains")
+    if not g:
+        return []
+    if g.get("pending"):
+        return ["<i>Що саме дало охоплення сторінки – з 30.11 (бот щоранку записує охоплення дописів).</i>"]
+    items = g["items"]
+    per = (f"{g['to']:%d.%m}" if g["from"] == g["to"] else f"{g['from']:%d.%m}–{g['to']:%d.%m}")
+    out = [f"Найбільше охоплення за {per} дали:" if items else f"Дописи сторінки за {per} охоплення не набрали."]
+    for i, p in enumerate(items[:3], 1):
+        extra = []
+        if p.get("new_shares", 0) > 0:
+            extra.append(f"поширень +{p['new_shares']}")
+        try:
+            c = datetime.fromisoformat(p["created"].replace("+0000", "+00:00")).astimezone(ZoneInfo("Europe/Kyiv")).date()
+            if c < g["from"]:
+                extra.append(f"опубл. {c:%d.%m}")
+        except Exception:  # noqa: BLE001
+            pass
+        name = short(p.get("text"), 50)
+        link = f"<a href=\"{p['url']}\">{name}</a>" if p.get("url") else name
+        out.append(f"{i}. {link} – +{fmt(p['gain'])}" + (f" ({', '.join(extra)})" if extra else ""))
+    total = sum(p["gain"] for p in items)
+    reach = d.get("reach") if not g.get("partial") else None
+    if reach and reach > total:
+        out.append(f"Дописи сторінки разом: +{fmt(total)}; решта ≈ {fmt(reach - total)} – кроспостинг у групи "
+                   f"від імені сторінки, сторіз тощо (бот їх не бачить)")
+    elif items:
+        out.append(f"Дописи сторінки разом: +{fmt(total)}")
+    if g.get("partial"):
+        out.append(f"<i>Знімки є лише з {g['from']:%d.%m} – розкладка неповна.</i>")
+    return out
+
+
 def build() -> str:
     # Період — ковзний: останні DAYS×24 год до моменту запуску. Тому для доби — 9.11 20:24 – 10.11 20:24,
     # а не «10.11–10.11» (рішення 10.11.2026). Час — київський.
@@ -353,7 +415,7 @@ def build() -> str:
     per = "останню добу" if DAYS == 1 else f"останні {DAYS} дн."
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
     lines.append(f"<i>Охоплення — за {per}, у дужках — зміна до {prev}. Facebook і Instagram — лише за "
-                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням.</i>")
+                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.</i>")
     return "\n".join(lines)
 
 
