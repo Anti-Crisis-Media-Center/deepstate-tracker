@@ -1780,6 +1780,7 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
         # не безрозмірні – тут лише головна назва кожної ділянки; згадані DeepState пункти йдуть
         # окремим рядком тільки в Telegram (див. deepstate_mentioned і build_text)
         out = Names(ordered)
+        out.by_area = sorted(score, key=score.get, reverse=True)   # 28.11.2026: для шапки – 3 найбільші
         out.occ = [x for x in out if "occ" in side.get(x, ())]
         out.deocc = [x for x in out if "deocc" in side.get(x, ())]
         return out
@@ -1842,7 +1843,7 @@ def _tiktok_headline(kind: str, rows: list[dict]) -> tuple[str, str, str]:
     what = "позначено окупованими" if net > 0 else "позначено деокупованими"
     if not places:
         return big, what, "на Донеччині"
-    names = place_names([r["date"] for r in rows], n=4)   # відео – до 4 назв (відео в роботі в Юлі)
+    names = place_names([r["date"] for r in rows], n=3)   # 28.11.2026: ті самі 3 (за площею), що в шапці відео
     if names:
         t = names_title(names)
         return big, what, t[:1].lower() + t[1:]
@@ -1889,7 +1890,7 @@ def _tiktok_first_frame(kind: str, rows: list[dict], cover: Path, date_label: st
 
     d.text((60, TOP - 200), date_label, font=f800(60), fill=yel)   # там, де далі заголовок мапи
     dates = [r["date"] for r in rows]
-    names = place_names(dates, n=4)
+    names = place_names(dates, n=3)   # 28.11.2026: ті самі 3, що в шапці відео
     occ, free = _period_totals(rows, "donetsk")
     y = TOP + 300                     # текст – між заголовком обкладинки і смугою «Донеччина · Луганщина»
     word = "за тиждень" if kind == "week" else "за місяць"
@@ -1968,9 +1969,9 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
 
     red, blue = (255, 90, 90), (88, 196, 255)
     # мінімум тексту: область, дві цифри з одним словом, заклик. «Позначено» – у рядку джерела внизу.
-    period = re.sub(r"\s*20\d\d", "", date_label)
+    period = re.sub(r"\s*20\d\d", "", date_label) if kind != "month" else date_label
     if kind == "month":
-        period = period[:1].lower() + period[1:]   # «Донеччина · листопад»
+        period = period[:1].lower() + period[1:]   # «Донеччина · листопад 2026» (рік – рішення Юлі 28.11)
     y = 380
     shown = False
     for k in OBLASTS:
@@ -1980,7 +1981,7 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
         shown = True
         centered(f"{STORY_LABELS[k][:1]}{STORY_LABELS[k][1:].lower()} · {period}", f500(46), y, white)
         y += 70
-        nm = place_names([r["date"] for r in rows], k, n=4)
+        nm = place_names([r["date"] for r in rows], k)   # 28.11.2026: усі назви з мапи (до 8)
         if isinstance(nm, Names) and nm.both and occ >= 0.01 and free >= 0.01:
             # обидва напрямки: під кожною цифрою – свої назви
             y += 20
@@ -1997,13 +1998,23 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
             y += 30
             continue
         if nm:
-            ln = "поблизу: " + " · ".join(nm)
-            if d.textlength(ln, font=f500(38)) > 960 and len(nm) > 2:   # 3–4 назви – на два рядки
-                centered("поблизу: " + " · ".join(nm[:2]), f500(38), y, grey)
-                y += 50
-                ln = " · ".join(nm[2:])
-            centered(ln, f500(38), y, grey)
-            y += 60
+            # усі назви, по « · », скільки влізе в рядок; більше 3 рядків – дрібніший шрифт
+            for fs in (38, 34, 30):
+                lines_, cur = [], "поблизу: "
+                for i, n_ in enumerate(nm):
+                    cand = cur + ("" if cur.endswith(": ") else " · ") + n_
+                    if d.textlength(cand, font=f500(fs)) > 960 and not cur.endswith(": ") and cur:
+                        lines_.append(cur)
+                        cur = n_
+                    else:
+                        cur = cand
+                lines_.append(cur)
+                if len(lines_) <= 3:
+                    break
+            for ln in lines_:
+                centered(ln, f500(fs), y, grey)
+                y += fs + 12
+            y += 10
         y += 20
         for val, word, col in ((occ, "позначено окупованими", red), (free, "позначено деокупованими", blue)):
             if val >= 0.01:
@@ -2614,7 +2625,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         _start = (datetime.strptime(dates[0], "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
         word += f", {_dd(dates[-1])}" if kind == "day" else f" {_dd(_start)}–{_dd(dates[-1])}"
         if kind == "month":   # 24.11.2026: «за листопад», а не «за місяць 31.10–30.11»
-            word = "за " + MONTHS_UA[int(dates[-1][5:7]) - 1]
+            word = "за " + MONTHS_UA[int(dates[-1][5:7]) - 1] + " " + dates[-1][:4]   # рік – рішення Юлі 28.11
         sub = f"{fmt_km2(abs(km))} км² позначено {'окупованими' if km > 0 else 'деокупованими'} {word}"
         files = files_override or [CHANGES_DIR / f"{d}.geojson" for d in dates]
         bd = change_map.breakdown(files, key)
@@ -2665,9 +2676,13 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
                 [[out_name.replace(".jpg", f"_step{i + 1}_v.jpg"), sec, out_name.replace(".jpg", f"_step{i + 1}_off_v.jpg")]
                  for i, sec in enumerate(secs)]))
             MAP_OBLAST[str(DATA / out_name)] = key
-            v_names = sorted(list(pn), key=lambda n: not is_city(n))[:3] if pn else []
+            # 28.11.2026 (Юля): у шапці – 3 пункти з найбільшою площею змін (було – перші 3 міста, а на
+            # кінцевому кадрі – інші 4 назви); на кінцевому кадрі – усі назви з мапи
+            _rank = getattr(pn, "by_area", None) or getattr(place_names(dates, key), "by_area", None) or list(pn or [])
+            _rank = [n for n in _rank if n in (pn or [])] + [n for n in (pn or []) if n not in _rank]
+            v_names = [n for n in pn if n in _rank[:3]] if pn else []
             if blue_nm and pn and not any(n in blue_nm for n in v_names):   # 27.11.2026: обидва напрямки –
-                bl = [n for n in sorted(list(pn), key=lambda n: not is_city(n)) if n in blue_nm][:1]   # блакитна назва
+                bl = [n for n in _rank if n in blue_nm][:1]                                           # блакитна назва
                 v_names = [n for n in v_names if n not in blue_nm][:2] + bl                             # теж у шапці
             title_v = ("Поблизу: " + " · ".join(v_names)) if v_names and title.startswith("Поблизу: ") else title
             for suffix, kw in frames:
