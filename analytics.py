@@ -58,11 +58,23 @@ def fmt(n) -> str:
     return f"{int(n):,}".replace(",", " ") if n is not None else "—"
 
 
-def delta(cur, prev) -> str:
-    if not cur or not prev:
+# 28.11.2026 (рішення Юлі): у звітах коротших за тиждень охоплення порівнюємо не з учорашнім днем (стрибає на
+# ±60% без причини), а із середнім за попередні 7 днів. Для малих чисел – різниця в штуках, а не у відсотках
+# (біла сторінка показувала «+1359%» з бази ~260).
+BASE7 = DAYS < 7
+SMALL_BASE = 300
+
+
+def delta(cur, prev, base7: bool = False) -> str:
+    if cur is None or not prev:
         return ""
-    p = round((cur - prev) / prev * 100)
-    return f" ({'+' if p >= 0 else ''}{p}%)"
+    diff = cur - prev
+    if prev < SMALL_BASE:
+        ch = f"{'+' if diff >= 0 else '−'}{fmt(abs(diff))}"
+    else:
+        pct = round(diff / prev * 100)
+        ch = f"{'+' if pct >= 0 else ''}{pct}%"
+    return f" (сер. за 7 дн.: {fmt(prev)}, {ch})" if base7 else f" ({ch})"
 
 
 def short(text: str, n: int = 60) -> str:
@@ -137,7 +149,8 @@ def _metric(js) -> int | None:
 def _closed_reach(url: str, metric: str, tok: str) -> tuple[int | None, int | None]:
     """Охоплення за закриті дні звіту й за стільки ж днів перед ними. Facebook/Instagram віддають значення
     по днях з end_time — це кінець дня за тихоокеанським часом, тож день значення = end_time мінус доба."""
-    start = datetime.combine(min(CLOSED_PREV) - timedelta(days=2), datetime.min.time(), timezone.utc)
+    first = min(min(CLOSED_PREV), min(CLOSED) - timedelta(days=7))
+    start = datetime.combine(first - timedelta(days=2), datetime.min.time(), timezone.utc)
     js = get(url, metric=metric, period="day", since=int(start.timestamp()), until=int(NOW.timestamp()),
              access_token=tok)
     days: dict = {}
@@ -149,11 +162,61 @@ def _closed_reach(url: str, metric: str, tok: str) -> tuple[int | None, int | No
     if not days:
         return None, None
     cur = sum(days.get(d, 0) for d in CLOSED) if any(d in days for d in CLOSED) else None
-    prev = sum(days.get(d, 0) for d in CLOSED_PREV) if any(d in days for d in CLOSED_PREV) else None
+    if BASE7:   # середнє за 7 днів перед звітом × кількість днів звіту
+        base = [days[d] for d in (min(CLOSED) - timedelta(days=i) for i in range(1, 8)) if d in days]
+        prev = round(sum(base) / len(base) * DAYS) if base else None
+    else:
+        prev = sum(days.get(d, 0) for d in CLOSED_PREV) if any(d in days for d in CLOSED_PREV) else None
     return cur, prev
 
 
 # ============================ FACEBOOK ============================
+# Формат допису (28.11.2026, для тесту форматів на жовтій сторінці з 30.11): як допис веде на сайт.
+FORMATS = [("none", "без посилання"), ("comment", "посилання в коментарі одразу"),
+           ("comment_late", "посилання в коментарі пізніше"), ("text", "посилання в тексті"),
+           ("preview", "лінк-превʼю"), ("video", "відео")]
+FORMAT_LABEL = dict(FORMATS)
+LATE_MIN = 15   # коментар із посиланням пізніше ніж за 15 хв після допису – «пізніше»
+
+
+def _fb_format(p: dict, page_id: str, ptok: str) -> tuple[str, int | None]:
+    """(формат, через скільки хвилин з'явився коментар із посиланням). Будь-яка помилка – «без посилання»."""
+    import re
+    url_re = re.compile(r"https?://\S+|\bacmc\.(?:ua|com\.ua)\b", re.I)
+    att = ((p.get("attachments") or {}).get("data") or [{}])[0]
+    if att.get("type") == "share":
+        return "preview", None
+    if str(att.get("type", "")).startswith("video") or p.get("status_type") == "added_video":
+        return "video", None
+    if url_re.search(p.get("message") or ""):
+        return "text", None
+    cm = get(f"{G}/{p['id']}/comments", fields="from{id},message,created_time", filter="toplevel",
+             order="chronological", limit=25, access_token=ptok)
+    for c in cm.get("data", []):
+        if (c.get("from") or {}).get("id") == page_id and url_re.search(c.get("message") or ""):
+            try:
+                t0 = datetime.fromisoformat(p["created_time"].replace("+0000", "+00:00"))
+                t1 = datetime.fromisoformat(c["created_time"].replace("+0000", "+00:00"))
+                mins = max(0, round((t1 - t0).total_seconds() / 60))
+            except Exception:  # noqa: BLE001
+                mins = 0
+            return ("comment_late" if mins > LATE_MIN else "comment"), mins
+    return "none", None
+
+
+def _link_clicks(post_id: str, ptok: str) -> int | None:
+    """Натискання на посилання в самому дописі (превʼю, посилання в тексті). Кліки по посиланню в коментарі
+    Meta сюди не рахує – їх покажуть лише UTM-мітки в статистиці сайту."""
+    js = get(f"{G}/{post_id}/insights", metric="post_clicks_by_type", access_token=ptok)
+    for m in js.get("data", []):
+        val = (m.get("total_value") or {}).get("value")
+        if val is None:
+            vals = m.get("values") or []
+            val = vals[0].get("value") if vals else None
+        if isinstance(val, dict):
+            return int(val.get("link clicks", 0) or 0)
+    return None
+
 def facebook(PAGE_ID: str = PAGE_ID):
     tok = os.getenv("FACEBOOK_PAGE_TOKEN", "").strip()
     if not tok:
@@ -170,8 +233,11 @@ def facebook(PAGE_ID: str = PAGE_ID):
         if cur is not None:
             out.update(reach=cur, reach_prev=prev, reach_metric=metric, reach_label=closed_label())
             break
-    posts = get(f"{G}/{PAGE_ID}/posts", fields="id,message,created_time,permalink_url,shares,"
-                "reactions.summary(true).limit(0),comments.summary(true).limit(0)",
+    # підписки й відписки за закриті дні (28.11.2026): звідки приріст – видно поруч із дописами, що його дали
+    out["fol"], _ = _closed_reach(f"{G}/{PAGE_ID}/insights", "page_daily_follows_unique", ptok)
+    out["unf"], _ = _closed_reach(f"{G}/{PAGE_ID}/insights", "page_daily_unfollows_unique", ptok)
+    posts = get(f"{G}/{PAGE_ID}/posts", fields="id,message,created_time,permalink_url,shares,status_type,"
+                "attachments{media_type,type},reactions.summary(true).limit(0),comments.summary(true).limit(0)",
                 since=int(SINCE.timestamp()), limit=50, access_token=ptok)
     for p in posts.get("data", []):
         eng = ((p.get("reactions") or {}).get("summary", {}).get("total_count", 0)
@@ -182,8 +248,10 @@ def facebook(PAGE_ID: str = PAGE_ID):
             reach = _metric(get(f"{G}/{p['id']}/insights", metric=metric, access_token=ptok))
             if reach is not None:
                 break
+        kind, late = _fb_format(p, PAGE_ID, ptok)
         out["posts"].append({"id": p.get("id"), "text": p.get("message", ""), "url": p.get("permalink_url"),
-                             "reach": reach, "eng": eng,
+                             "reach": reach, "eng": eng, "kind": kind, "late": late,
+                             "lclicks": _link_clicks(p["id"], ptok),
                              "react": (p.get("reactions") or {}).get("summary", {}).get("total_count", 0),
                              "comm": (p.get("comments") or {}).get("summary", {}).get("total_count", 0)})
     _fb_reels(PAGE_ID, ptok, out["posts"])
@@ -243,7 +311,7 @@ def _fb_reels(page_id: str, ptok: str, posts: list) -> None:
             if url.startswith("/"):
                 url = "https://www.facebook.com" + url
             posts.append({"id": vid, "text": v.get("description") or "", "url": url or None, "reach": reach,
-                          "eng": 0, "react": 0, "comm": 0, "reel": True})
+                          "eng": 0, "react": 0, "comm": 0, "reel": True, "kind": "video"})
             n += 1
         log(f"FB Reels ({page_id}): додано {n}")
     except Exception as e:  # noqa: BLE001
@@ -288,9 +356,13 @@ def threads():
         log(f"Threads: {me['error'].get('message')}")
         return None
     cur = threads_api.account_insights(SINCE, NOW, log)
-    prev = threads_api.account_insights(PREV, SINCE, log)
+    if BASE7:
+        wk = threads_api.account_insights(SINCE - timedelta(days=7), SINCE, log).get("views")
+        prev_views = round(wk / 7 * DAYS) if wk else None
+    else:
+        prev_views = threads_api.account_insights(PREV, SINCE, log).get("views")
     out = {"name": me.get("username"), "followers": threads_api.followers(log),
-           "reach": cur.get("views"), "reach_prev": prev.get("views"), "posts": []}
+           "reach": cur.get("views"), "reach_prev": prev_views, "posts": []}
     posts = get(f"{threads_api.GRAPH}/{me['id']}/threads", fields="id,text,timestamp,permalink",
                 since=int(SINCE.timestamp()), limit=50, access_token=tok)
     for p in posts.get("data", []):
@@ -324,11 +396,13 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     lines = [f"<b>{title}</b>"]
     if d.get("reach") is not None:
         lbl = f" {d['reach_label']}" if d.get("reach_label") else ""   # «Охоплення сторінки за 12.11: …»
-        lines.append(f"{reach_word}{lbl}: {fmt(d['reach'])}{delta(d.get('reach'), d.get('reach_prev'))}")
+        lines.append(f"{reach_word}{lbl}: {fmt(d['reach'])}{delta(d.get('reach'), d.get('reach_prev'), BASE7)}")
     lines += _gain_lines(d)
     import followers   # «(+2)» — зміна за період з власного щоденного запису (рішення 13.11.2026)
     lines.append(f"Підписники: {fmt(d.get('followers'))}"
                  + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else ""))
+    if d.get("fol") is not None:
+        lines.append(f"За даними Meta {closed_label()}: підписалися {fmt(d['fol'])}, відписалися {fmt(d.get('unf') or 0)}")
     posts = d["posts"]
     lines.append(f"Нові дописи {'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.'}: {len(posts)}")
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
@@ -340,6 +414,10 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         val = f"{fmt(p['reach'])} охопл." if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
         if p.get("comm"):
             val += f", коментарі: {fmt(p['comm'])}"
+        if p.get("lclicks") and p.get("kind") in ("text", "preview"):
+            val += f", переходи: {fmt(p['lclicks'])}"
+        if p.get("kind"):
+            val += f" · {_kind_label(p)}"
         name = ("🎬 Reels: " if p.get("reel") else "") + short(p["text"])
         lines.append(f"{i}. <a href=\"{p['url']}\">{name}</a> — {val}" if p.get("url") else f"{i}. {name} — {val}")
     in_rubric = set()
@@ -356,7 +434,52 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         if others:
             avg_o = sum((p["reach"] or 0) for p in others) / len(others)
             lines.append(f"📰 Інші дописи: {len(others)}, середнє охоплення {fmt(avg_o)}")
+    lines += _format_lines(posts, in_rubric)
     return lines + [""]
+
+
+def _kind_label(p: dict) -> str:
+    if p.get("kind") == "comment_late" and p.get("late") is not None:
+        h = p["late"] / 60
+        return f"посилання в коментарі через {round(h)} год" if h >= 1 else f"посилання в коментарі через {p['late']} хв"
+    return FORMAT_LABEL.get(p.get("kind"), "")
+
+
+def _typical(vals: list[int]) -> str:
+    """Медіана для 3+ дописів (як у презентації форматів), середнє для двох, саме число для одного."""
+    vals = sorted(vals)
+    if not vals:
+        return "—"
+    if len(vals) == 1:
+        return f"охоплення {fmt(vals[0])}"
+    if len(vals) == 2:
+        return f"сер. охоплення {fmt(sum(vals) / 2)}"
+    mid = len(vals) // 2
+    med = vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
+    return f"медіана охоплення {fmt(med)}"
+
+
+def _format_lines(posts: list, in_rubric: set) -> list[str]:
+    """Редакційні дописи (без DeepState, Меморіалу й листівок) за форматом + натискання на посилання.
+    Лише для Facebook – там бот визначає формат (28.11.2026)."""
+    if not any(p.get("kind") for p in posts):
+        return []
+    ed = [p for p in posts if id(p) not in in_rubric and p.get("kind")]
+    out = []
+    if ed:
+        out.append("📐 Редакційні дописи за форматом:")
+        for kind, label in FORMATS:
+            kp = [p for p in ed if p["kind"] == kind]
+            if not kp:
+                continue
+            line = f"• {label}: {len(kp)} доп., {_typical([p['reach'] or 0 for p in kp])}"
+            if kind in ("text", "preview"):
+                line += f", переходи: {fmt(sum(p.get('lclicks') or 0 for p in kp))}"
+            out.append(line)
+    clicks = sum(p.get("lclicks") or 0 for p in posts if p.get("kind") in ("text", "preview"))
+    out.append(f"🔗 Натискання на посилання в дописах: {fmt(clicks)} "
+               f"<i>(лише превʼю й посилання в тексті; кліки в коментарях Meta не віддає – їх покажуть UTM-мітки)</i>")
+    return out
 
 
 def _gain_lines(d: dict) -> list[str]:
@@ -414,7 +537,10 @@ def build() -> str:
     lines += youtube_api.sections(SINCE, log)
     per = "останню добу" if DAYS == 1 else f"останні {DAYS} дн."
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
-    lines.append(f"<i>Охоплення — за {per}, у дужках — зміна до {prev}. Facebook і Instagram — лише за "
+    cmp_ = ("у дужках — середнє за попередні 7 днів і зміна до нього (для чисел до 300 — у штуках)" if BASE7
+            else f"у дужках — зміна до {prev}")
+    lines.append(f"<i>Охоплення — за {per}, {cmp_}. Формат допису бот визначає сам: превʼю, посилання в тексті, "
+                 f"посилання в коментарі сторінки (одразу чи пізніше за 15 хв), відео, без посилання. Facebook і Instagram — лише за "
                  f"повні дні (до вчора), бо останню добу вони дораховують із запізненням. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.</i>")
     return "\n".join(lines)
 
