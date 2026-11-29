@@ -677,13 +677,24 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                                         max(getattr(_io, "geoms", [_io]), key=lambda q: q.area).exterior.coords])
                     except Exception:  # noqa: BLE001
                         occ_px = None
+                    # 29.11.2026 (Юля): «наскрізь» означає синя + червона частини. Раніше рахували лише частку
+                    # окупованого, тож підпис на сірій зоні й окупованому вважався «наскрізь», а в синю не заходив.
+                    try:
+                        _bl = inside.difference(occ)
+                        if unk is not None:
+                            _bl = _bl.difference(unk)
+                        blue_px = _Poly([px(x_, y_) for x_, y_ in
+                                         max(getattr(_bl, "geoms", [_bl]), key=lambda q: q.area).exterior.coords])
+                    except Exception:  # noqa: BLE001
+                        blue_px = None
 
                     def _both(q):
-                        if occ_px is None:
+                        if occ_px is None or blue_px is None:
                             return 0
                         bx = _box(q[0], q[1], q[0] + lw, q[1] + lh)
-                        f = bx.intersection(occ_px).area / bx.area
-                        return 1 if 0.15 <= f <= 0.85 else 0
+                        f_occ = bx.intersection(occ_px).area / bx.area
+                        f_blue = bx.intersection(blue_px).area / bx.area
+                        return 1 if f_occ >= 0.15 and f_blue >= 0.15 else 0
                     # 27.11.2026: усі кандидати, не лише 4000 найближчих до центру окупованої частини – у високому
                     # кадрі відео (1920) місця «наскрізь через фронт» лежали далі й не потрапляли до вибору
                     cands = sorted(cands, key=lambda q: (-_both(q) if _clear(q) >= 25 else 0,
