@@ -665,14 +665,32 @@ def cities_near(polys: list, places: list, oblast_name: str) -> list[str]:
 
 
 def penetration_sentence(g: dict | None) -> str:
-    """Район проникнення згадуємо лише біля великих міст – решта перевантажує текст."""
-    cities = (g or {}).get("cities") or []
+    """Район проникнення згадуємо лише біля великих міст – решта перевантажує текст.
+    29.11.2026 (рішення Юлі): «з'явився новий» – лише коли нова сіра ділянка окрема; якщо вона прилягає
+    до вже наявної сірої зони – «розширився» (29.11 біля Костянтинівки додалося ~1 км² до давньої зони,
+    а бот написав «з'явився новий район проникнення»)."""
+    g = g or {}
+    cities = g.get("cities") or []
     if not cities:
         return ""
-    names = [CITY_GENITIVE.get(c, c) for c in cities[:3]]
-    where = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " та " + names[-1]
-    return (f"Біля {where} на мапі DeepState з'явився новий район проникнення "
-            f"(територія, що потребує уточнення; окупованою її ще не позначено).")
+    new = g.get("cities_new")
+    ext = g.get("cities_ext")
+    if new is None and ext is None:   # старі записи без поділу – як раніше
+        new, ext = cities, []
+    ext = [c for c in (ext or []) if c not in (new or [])]
+
+    def where(cs):
+        names = [CITY_GENITIVE.get(c, c) for c in cs[:3]]
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " та " + names[-1]
+
+    note = "(територія, що потребує уточнення; окупованою її ще не позначено)."
+    out = []
+    if new:
+        out.append(f"Біля {where(new)} на мапі DeepState з'явився новий район проникнення {note}")
+    if ext:
+        out.append(f"Біля {where(ext)} на мапі DeepState розширився район проникнення "
+                   + ("" if new else note) + ("." if new else ""))
+    return " ".join(x.strip() for x in out)
 
 
 def grey_sentence(g: dict | None) -> str:
@@ -2866,6 +2884,12 @@ def main() -> int:
                 "places": nearest_places(added, places, cfg["name_ua"]),
                 "cities": cities_near(added, places, cfg["name_ua"]),
             }
+            # 29.11.2026: окремі нові сірі ділянки («з'явився новий») і прилеглі до наявної зони («розширився»)
+            if prev_u is not None and added:
+                sep = [p for p in added if p.distance(prev_u) > 1e-5]   # ~1 м у градусах
+                adj = [p for p in added if p.distance(prev_u) <= 1e-5]
+                grey[key]["cities_new"] = cities_near(sep, places, cfg["name_ua"]) if sep else []
+                grey[key]["cities_ext"] = cities_near(adj, places, cfg["name_ua"]) if adj else []
             log(f"{cfg['title']}: сіра зона {grey[key]['net_km2']:+} км² (нових ділянок {grey[key]['added_km2']} км²)")
     else:
         log("У попередньому знімку немає сірої зони – її зміну покажемо з наступного дня.")
