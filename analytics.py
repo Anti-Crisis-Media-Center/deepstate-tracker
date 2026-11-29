@@ -59,10 +59,16 @@ def fmt(n) -> str:
 
 
 # 28.11.2026 (рішення Юлі): у звітах коротших за тиждень охоплення порівнюємо не з учорашнім днем (стрибає на
-# ±60% без причини), а із середнім за попередні 7 днів. Для малих чисел – різниця в штуках, а не у відсотках
+# ±60% без причини), а з медіаною за попередні 7 днів (з 29.11; до того – середнє, яке роздували вірусні дні). Для малих чисел – різниця в штуках, а не у відсотках
 # (біла сторінка показувала «+1359%» з бази ~260).
 BASE7 = DAYS < 7
 SMALL_BASE = 300
+
+
+def _median(vals: list) -> float:
+    v = sorted(vals)
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
 
 
 def delta(cur, prev, base7: bool = False) -> str:
@@ -74,7 +80,7 @@ def delta(cur, prev, base7: bool = False) -> str:
     else:
         pct = round(diff / prev * 100)
         ch = f"{'+' if pct >= 0 else ''}{pct}%"
-    return f" (сер. за 7 дн.: {fmt(prev)}, {ch})" if base7 else f" ({ch})"
+    return f" (медіана за 7 дн.: {fmt(prev)}, {ch})" if base7 else f" ({ch})"
 
 
 def short(text: str, n: int = 60) -> str:
@@ -162,9 +168,9 @@ def _closed_reach(url: str, metric: str, tok: str) -> tuple[int | None, int | No
     if not days:
         return None, None
     cur = sum(days.get(d, 0) for d in CLOSED) if any(d in days for d in CLOSED) else None
-    if BASE7:   # середнє за 7 днів перед звітом × кількість днів звіту
+    if BASE7:   # медіана 7 днів перед звітом × кількість днів звіту
         base = [days[d] for d in (min(CLOSED) - timedelta(days=i) for i in range(1, 8)) if d in days]
-        prev = round(sum(base) / len(base) * DAYS) if base else None
+        prev = round(_median(base) * DAYS) if base else None
     else:
         prev = sum(days.get(d, 0) for d in CLOSED_PREV) if any(d in days for d in CLOSED_PREV) else None
     return cur, prev
@@ -356,9 +362,11 @@ def threads():
         log(f"Threads: {me['error'].get('message')}")
         return None
     cur = threads_api.account_insights(SINCE, NOW, log)
-    if BASE7:
-        wk = threads_api.account_insights(SINCE - timedelta(days=7), SINCE, log).get("views")
-        prev_views = round(wk / 7 * DAYS) if wk else None
+    if BASE7:   # медіана 7 попередніх діб (кожна – окремим запитом: Threads віддає лише суму за період)
+        daily = [threads_api.account_insights(SINCE - timedelta(days=i), SINCE - timedelta(days=i - 1), log).get("views")
+                 for i in range(1, 8)]
+        daily = [v for v in daily if v is not None]
+        prev_views = round(_median(daily) * DAYS) if daily else None
     else:
         prev_views = threads_api.account_insights(PREV, SINCE, log).get("views")
     out = {"name": me.get("username"), "followers": threads_api.followers(log),
@@ -537,7 +545,7 @@ def build() -> str:
     lines += youtube_api.sections(SINCE, log)
     per = "останню добу" if DAYS == 1 else f"останні {DAYS} дн."
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
-    cmp_ = ("у дужках — середнє за попередні 7 днів і зміна до нього (для чисел до 300 — у штуках)" if BASE7
+    cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
     lines.append(f"<i>Охоплення — за {per}, {cmp_}. Формат допису бот визначає сам: превʼю, посилання в тексті, "
                  f"посилання в коментарі сторінки (одразу чи пізніше за 15 хв), відео, без посилання. Facebook і Instagram — лише за "
