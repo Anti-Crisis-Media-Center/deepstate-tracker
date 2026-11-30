@@ -22,7 +22,8 @@ def _vert(img: Image.Image) -> Image.Image:
     return c
 
 
-INTRO_Y = 205          # рядок «Донеччина на мапі DeepState» – над шапкою, нижче верхнього інтерфейсу
+INTRO_Y = 310          # рядок «Донеччина на мапі DeepState» – над шапкою. 30.11.2026 (Юля): був 205 і зрізався
+                       # у стрічці FB (4:5 ховає верхні ~285 px) і в сітці Instagram (3:4 – ~240 px)
 
 
 def _intro_layer(text: str):
