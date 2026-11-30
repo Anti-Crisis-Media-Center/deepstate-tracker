@@ -401,9 +401,18 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                     continue
                 ln = ga.boundary.intersection(gb.buffer(0.004)).intersection(view)
                 lines_ += [l_ for l_ in getattr(ln, "geoms", [ln]) if l_.geom_type == "LineString" and not l_.is_empty]
+        # 30.11.2026 (Юля): пунктир не заходить під знак АКМЦ (у тижневому 23–30.11 межа з Харківщиною
+        # різала лого), а дрібні шматки, що лишаються після цього (<40 px), не малюємо – вони читаються як сміття
+        from shapely.geometry import LineString as _LS, box as _lbox
+        _lg_h = round(LOGO_W * 319 / 600)
+        _lgb = _lbox(ox + 18 - 14, top + 18 - 14, ox + 18 + LOGO_W + 14, top + 18 + _lg_h + 14)
         for l_ in lines_:
-            _dashed(d, [(a * S, b * S) for a, b in (px(x, y) for x, y in l_.coords)], OBL_LINE, width=2 * S,
-                    dash=12 * S, gap=8 * S)
+            pl_ = _LS([px(x, y) for x, y in l_.coords]).difference(_lgb)
+            for sg_ in getattr(pl_, "geoms", [pl_]):
+                if sg_.is_empty or sg_.geom_type != "LineString" or sg_.length < 40:
+                    continue
+                _dashed(d, [(a * S, b * S) for a, b in sg_.coords], OBL_LINE, width=2 * S,
+                        dash=12 * S, gap=8 * S)
     except Exception:  # noqa: BLE001
         pass
     layers = []
