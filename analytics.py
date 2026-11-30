@@ -146,9 +146,16 @@ def is_kartka(p: dict) -> bool:
 
 # рубрики, які звіт показує окремими рядками (28.11.2026: раніше – лише DeepState, а меморіал і листівки
 # губилися, якщо не потрапляли в топ-3)
+def is_zvedennia(text: str) -> bool:
+    # 30.11.2026: щоденне зведення поліції (тест Б на жовтій) – допис починається з «🚨». За словом «обстріл»
+    # не розпізнаємо: так пишуть і звичайні новини про обстріли (напр. коротке зведення СБУ 30.11).
+    return (text or "").lstrip().startswith("🚨")
+
+
 RUBRICS = [("🗺 DeepState", lambda p: is_deepstate(p["text"])),
            ("🕯 Меморіал", lambda p: is_memorial(p["text"])),
-           ("🗓 Листівки", is_kartka)]
+           ("🗓 Листівки", is_kartka),
+           ("🚨 Зведення поліції (тест Б)", lambda p: is_zvedennia(p["text"]))]
 
 
 def _metric(js) -> int | None:
@@ -447,7 +454,10 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         in_rubric.update(id(p) for p in rp)
         avg = sum((p["reach"] or 0) for p in rp) / len(rp)
         lines.append(f"{label}: {len(rp)} доп., {'охоплення' if len(rp) == 1 else 'середнє охоплення'} {fmt(avg)}"
-                     + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in rp))}" if any("comm" in p for p in rp) else ""))
+                     + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in rp))}" if any("comm" in p for p in rp) else "")
+                     # тест Б: як подано посилання (без / в тексті / в коментарі) – видно з самого рядка
+                     + ("".join(f" · {_kind_label(p)}" for p in rp if p.get("kind"))
+                        if label.startswith("🚨") and len(rp) <= 3 else ""))
     if in_rubric:
         others = [p for p in posts if id(p) not in in_rubric]
         if others:
@@ -486,7 +496,7 @@ def _format_lines(posts: list, in_rubric: set) -> list[str]:
     ed = [p for p in posts if id(p) not in in_rubric and p.get("kind")]
     out = []
     if ed:
-        out.append("📐 Дописи редакції (без DeepState, Меморіалу й листівок):")
+        out.append("📐 Дописи редакції (без DeepState, Меморіалу, листівок і зведень поліції):")
         for kind, label in FORMATS:
             kp = [p for p in ed if p["kind"] == kind]
             if not kp:
