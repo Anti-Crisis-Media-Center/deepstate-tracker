@@ -14,6 +14,10 @@ on:
       script:
         description: "Скрипт"
         default: "analytics.py"
+# той самий черговий порядок, що й у «Аналітика на вимогу»: обидва працюють з кнопками й кешем (30.11.2026)
+concurrency:
+  group: analytics-ondemand
+  cancel-in-progress: false
 jobs:
   report:
     runs-on: ubuntu-latest
@@ -23,6 +27,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4   # id коротких кнопок «Звіт на вимогу:» і час останніх звітів
+        with:
+          path: .analytics_last.json
+          key: analytics-last-${{ github.run_id }}
+          restore-keys: analytics-last-
       - env:
           FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
           THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
@@ -40,3 +49,18 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           ANALYTICS_DAYS: ${{ inputs.days || '7' }}
         run: python ${{ inputs.script || 'analytics.py' }}
+      # 30.11.2026: після щотижневого звіту – короткі кнопки «Звіт на вимогу:» знову внизу гілки
+      # (раніше переносилися лише після звіту на вимогу, і під тижневим кнопок не було)
+      - if: ${{ !inputs.dry_run && (inputs.script || 'analytics.py') == 'analytics.py' }}
+        env:
+          ANALYTICS_BOT_TOKEN: ${{ secrets.ANALYTICS_BOT_TOKEN }}
+          ANALYTICS_CHAT_ID: ${{ secrets.ANALYTICS_CHAT_ID }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+          REFRESH_OLD: "1"
+          PREP_IDS: ""
+        run: python ondemand.py
+      - if: always() && hashFiles('.analytics_last.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .analytics_last.json
+          key: analytics-last-${{ github.run_id }}
