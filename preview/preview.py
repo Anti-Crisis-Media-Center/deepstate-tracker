@@ -25,7 +25,7 @@ def say(text: str) -> None:
 
 
 def video(kind: str, d0: str, d1: str) -> None:
-    rows = [x for x in T.read_history() if d0 <= x["date"] <= d1]
+    rows = [x for x in T.read_history() if d0 < x["date"] <= d1]   # як у справжньому запуску: день «from» не входить (30.11)
     if not rows:
         say(f"🧪 Прев'ю {kind}: даних за {d0}–{d1} немає")
         return
