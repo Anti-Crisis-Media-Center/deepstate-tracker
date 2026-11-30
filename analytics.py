@@ -34,6 +34,15 @@ PREV = SINCE - timedelta(days=DAYS)
 _YDAY = (NOW.astimezone(ZoneInfo("Europe/Kyiv")) - timedelta(days=1)).date()
 CLOSED = [_YDAY - timedelta(days=i) for i in range(DAYS)]               # закриті дні звіту
 CLOSED_PREV = [_YDAY - timedelta(days=DAYS + i) for i in range(DAYS)]   # стільки ж днів перед ними
+# Дописи Facebook/Instagram у звіті «Доба» – за той самий вчорашній повний день, що й охоплення сторінки
+# (рішення Юлі 30.11.2026): інакше звіт, замовлений о 9:05, показував сьогоднішній DeepState 8:00 з годиною
+# охоплення, а вчорашній – з повною добою – губився. Threads і Telegram – як було, останні 24 год.
+if DAYS == 1:
+    _k = ZoneInfo("Europe/Kyiv")
+    FBIG_SINCE = datetime.combine(_YDAY, datetime.min.time(), _k).astimezone(timezone.utc)
+    FBIG_UNTIL = datetime.combine(_YDAY + timedelta(days=1), datetime.min.time(), _k).astimezone(timezone.utc)
+else:
+    FBIG_SINCE, FBIG_UNTIL = SINCE, NOW
 
 
 def closed_label() -> str:
@@ -232,7 +241,7 @@ def facebook(PAGE_ID: str = PAGE_ID):
         log(f"FB: {pg['error'].get('message')}")
         return None
     ptok = pg.get("access_token", tok)
-    out = {"name": pg.get("name"), "followers": pg.get("followers_count"), "posts": []}
+    out = {"name": pg.get("name"), "followers": pg.get("followers_count"), "posts": [], "posts_day": DAYS == 1}
     # охоплення сторінки: пробуємо актуальні назви показників по черзі
     for metric in ("page_impressions_unique", "page_total_media_view_unique", "page_views_total"):
         cur, prev = _closed_reach(f"{G}/{PAGE_ID}/insights", metric, ptok)
@@ -244,7 +253,7 @@ def facebook(PAGE_ID: str = PAGE_ID):
     out["unf"], _ = _closed_reach(f"{G}/{PAGE_ID}/insights", "page_daily_unfollows_unique", ptok)
     posts = get(f"{G}/{PAGE_ID}/posts", fields="id,message,created_time,permalink_url,shares,status_type,"
                 "attachments{media_type,type},reactions.summary(true).limit(0),comments.summary(true).limit(0)",
-                since=int(SINCE.timestamp()), limit=50, access_token=ptok)
+                since=int(FBIG_SINCE.timestamp()), until=int(FBIG_UNTIL.timestamp()), limit=50, access_token=ptok)
     for p in posts.get("data", []):
         eng = ((p.get("reactions") or {}).get("summary", {}).get("total_count", 0)
                + (p.get("comments") or {}).get("summary", {}).get("total_count", 0)
@@ -296,14 +305,14 @@ def _fb_reels(page_id: str, ptok: str, posts: list) -> None:
     Будь-яка помилка тут лише пишеться в журнал і звіт не ламає."""
     try:
         js = get(f"{G}/{page_id}/video_reels", fields="id,description,created_time,permalink_url",
-                 since=int(SINCE.timestamp()), limit=25, access_token=ptok)
+                 since=int(FBIG_SINCE.timestamp()), until=int(FBIG_UNTIL.timestamp()), limit=25, access_token=ptok)
         if "error" in js:
             log(f"FB Reels ({page_id}): {js['error'].get('message')}")
             return
         n = 0
         for v in js.get("data", []):
             ct = v.get("created_time")
-            if ct and datetime.fromisoformat(ct.replace("+0000", "+00:00")) < SINCE:
+            if ct and not (FBIG_SINCE <= datetime.fromisoformat(ct.replace("+0000", "+00:00")) < FBIG_UNTIL):
                 continue
             vid = str(v.get("id"))
             if any(str(p.get("id", "")).endswith("_" + vid) for p in posts):
@@ -336,14 +345,14 @@ def instagram():
         log(f"IG: акаунт не видно {pg.get('error', {}).get('message', '')}")
         return None
     ptok, ig = pg.get("access_token", tok), acc["id"]
-    out = {"name": acc.get("username"), "followers": acc.get("followers_count"), "posts": []}
+    out = {"name": acc.get("username"), "followers": acc.get("followers_count"), "posts": [], "posts_day": DAYS == 1}
     cur, prev = _closed_reach(f"{G}/{ig}/insights", "reach", ptok)
     out.update(reach=cur, reach_prev=prev, reach_label=closed_label())
     media = get(f"{G}/{ig}/media", fields="id,caption,timestamp,permalink,like_count,comments_count",
                 limit=50, access_token=ptok)
     for m in media.get("data", []):
         ts = datetime.fromisoformat(m["timestamp"].replace("+0000", "+00:00"))
-        if ts < SINCE:
+        if not (FBIG_SINCE <= ts < FBIG_UNTIL):
             continue
         reach = _metric(get(f"{G}/{m['id']}/insights", metric="reach", access_token=ptok))
         out["posts"].append({"id": m.get("id"), "text": m.get("caption", ""), "url": m.get("permalink"), "reach": reach,
@@ -412,7 +421,9 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     if d.get("fol") is not None:
         lines.append(f"За даними Meta {closed_label()}: підписалися {fmt(d['fol'])}, відписалися {fmt(d.get('unf') or 0)}")
     posts = d["posts"]
-    lines.append(f"Нові дописи {'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.'}: {len(posts)}")
+    per_ = (closed_label() if d.get("posts_day") else
+            'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.')
+    lines.append(f"Дописи {per_}: {len(posts)}" if d.get("posts_day") else f"Нові дописи {per_}: {len(posts)}")
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
         lines.append(f"Реакції: {fmt(sum(p.get('react', 0) for p in posts))} · "
                      f"коментарі: {fmt(sum(p.get('comm', 0) for p in posts))}")
@@ -549,7 +560,7 @@ def build() -> str:
             else f"у дужках — зміна до {prev}")
     lines.append(f"<i>Охоплення — за {per}, {cmp_}. Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, "
                  f"посилання в коментарі сторінки (одразу чи пізніше за 15 хв), відео, без посилання. Facebook і Instagram — лише за "
-                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.</i>")
+                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням{"; дописи там – теж за вчора" if DAYS == 1 else ""}. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.</i>")
     return "\n".join(lines)
 
 
