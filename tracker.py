@@ -1229,6 +1229,27 @@ def post_fb_yellow(text: str, image: Path, day: str, extra_images: list | None =
                                       "disable_web_page_preview": "true"})
 
 
+# 30.11.2026 (Юля): місячний підсумок на жовтій – Reels (найсильніший формат), а не картинка. До автопублікації
+# Reels (хвиля 2) бот картинку на жовту не ставить, а шле текст у «Рілзи» – Юля викладає відео вручну о 12:00.
+# Повернути картинку: YELLOW_MONTH_REELS=0.
+YELLOW_MONTH_REELS = os.getenv("YELLOW_MONTH_REELS", "1") == "1"
+
+
+def send_yellow_reels_text(text: str, day: str) -> None:
+    """Текст для ручного Reels на жовтій сторінці FB (місячний підсумок) – у гілку «Рілзи»."""
+    if not FB_YELLOW or day < FB_YELLOW_FROM:
+        return
+    msg = ("📒 Жовта FB – місячний Reels ВРУЧНУ о 12:00 (відео – вище в цій гілці, те саме, що для TikTok). "
+           "Без хештегів. Текст:\n\n" + text + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT)
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+    if DRY_RUN or not token or not chat_id:
+        log(msg)
+        return
+    tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK, "text": msg,
+                              "disable_web_page_preview": "true"})
+
+
 def send_fb_teaser(text: str, image: Path) -> None:
     """Тизер для Facebook: якщо є секрети Facebook – публікує автоматично,
     інакше надсилає готовий текст у службовий чат. Помилка тут не зупиняє бота."""
@@ -2483,9 +2504,11 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
         step("Threads", lambda: threads_api.post(fb_text, s["image"], log, alert, DRY_RUN,
                                                  image_url=threads_url_for(mp) if mp else None, reply=True,
                                                  extra_urls=[threads_url_for(x) for x in EXTRA_MAPS.get(mp, [])]))
-        step("Жовта FB", lambda: post_fb_yellow(build_yellow_summary(s["kind"], rows, s.get("label")),
-                                                (ig_version(mp) if mp else None) or s["image"], today,
-                                                [ig_version(x) for x in EXTRA_MAPS.get(mp, [])] if mp else None))
+        yellow_reels = s["kind"] == "month" and YELLOW_MONTH_REELS
+        if not yellow_reels:
+            step("Жовта FB", lambda: post_fb_yellow(build_yellow_summary(s["kind"], rows, s.get("label")),
+                                                    (ig_version(mp) if mp else None) or s["image"], today,
+                                                    [ig_version(x) for x in EXTRA_MAPS.get(mp, [])] if mp else None))
         # Instagram (запасний підпис, доки Reels не публікується автоматично – хвиля 2): заклик підписатися
         ig_text = (fb_text.replace(FB_WHITE_CTA, SUB_CTA_IG) + "\n\n"
                    + _tiktok_tags(_rows_places(rows), _rows_luhansk_changed(rows), text=fb_text))
@@ -2496,6 +2519,8 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
             else _period_label(start, today)
         step("Сторіз", lambda: make_and_post_story(s["image"], story_date, story_blocks_summary(s["kind"], rows), s["kind"]))
         step("TikTok", lambda: send_tiktok_pack(s["kind"], rows, s["image"], story_date, start, mp))
+        if yellow_reels:   # після відео – щоб текст для жовтої йшов у «Рілзах» одразу під ним
+            step("Жовта FB", lambda: send_yellow_reels_text(build_yellow_summary(s["kind"], rows, s.get("label")), today))
         done[s["kind"]] = today
         if save:
             save()
