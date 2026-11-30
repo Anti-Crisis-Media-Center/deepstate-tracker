@@ -2392,7 +2392,9 @@ def build_summary(kind: str, rows: list[dict], period_start: str, period_end: st
         if pen and not SHOW_GREY_IN_TEXT:
             nms = [CITY_GENITIVE.get(c, c) for c in pen[:4]]
             where = nms[0] if len(nms) == 1 else ", ".join(nms[:-1]) + " та " + nms[-1]
-            body += f" Нові райони проникнення (території, що потребують уточнення) з'являлися біля {where}."
+            # 30.11.2026 (Юля): «змінювалися», а не «нові … з'являлися» – за тиждень/місяць сіра зона могла
+            # і розширитися (як біля Костянтинівки 29.11), і з'явитися окремо; «змінювалися» правдиве для обох
+            body += f" Райони проникнення (території, що потребують уточнення) змінювалися біля {where}."
         last = rows[-1]
         pct = _f(last.get(f"{key}_occupied_percent"))
         total = f" Загалом окупованими позначено {fmt_km2(_f(last[f'{key}_occupied_km2']))} км²"
