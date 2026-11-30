@@ -1367,7 +1367,7 @@ STORY_FOOTERS = {  # підвал сторіз: заклик повертати�
 
 
 def send_tg_story_image(img: Path) -> None:
-    """Сторіз у Telegram-каналі бот сам опублікувати не може – надсилає картинку в гілку «TikTok»."""
+    """Сторіз у Telegram-каналі бот сам опублікувати не може – надсилає картинку в гілку «Рілзи»."""
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
     if not token or not chat_id or DRY_RUN:
