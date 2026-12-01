@@ -2159,7 +2159,11 @@ def tiktok_caption(kind: str, rows: list[dict], date_label: str) -> tuple[str, l
 
 
 def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, start: str,
-                     change_map_img: Path | None = None) -> None:
+                     change_map_img: Path | None = None, texts: dict | None = None) -> None:
+    """Відео + окремий текст для кожної соцмережі в гілку «Рілзи».
+    1.12.2026 (Юля): кожне повідомлення – заголовок соцмережі, під ним готовий текст.
+    Коли Reels піде автоматично (хвиля 2) – прибрати звідси ті мережі, що публікуються самі."""
+    texts = texts or {}
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
     if not token or not chat_id:
@@ -2196,7 +2200,8 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
         if video:
             with video.open("rb") as fh:
                 tg("sendVideo", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK, "supports_streaming": "true",
-                                        "caption": "🎬 Для TikTok і YouTube Shorts: завантажте відео, додайте музику. Підпис – нижче."},
+                                        "caption": "🎬 Відео для Reels: Instagram, TikTok, YouTube Shorts, Facebook. Завантажте, додайте музику. "
+                                                   "Текст для кожної соцмережі – нижче, окремими повідомленнями."},
                    {"video": fh})
         else:  # запасний варіант – карусель картинок
             frames = [first] + ([_vertical(change_map_img, DATA / "tiktok_map.jpg")] if change_map_img else []) + [end_card]
@@ -2209,9 +2214,21 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
             finally:
                 for fh in files.values():
                     fh.close()
-        tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK, "text": caption})
-        tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK,
-                                  "text": youtube_text(kind, body, date_label, places, rows)})
+        yt = youtube_text(kind, body, date_label, places, rows).replace("▶️ YouTube Shorts\n\n", "", 1)
+        msgs = []
+        if texts.get("instagram"):
+            msgs.append(("📱 INSTAGRAM – REELS", texts["instagram"]))
+        msgs.append(("🎵 TIKTOK", caption))
+        msgs.append(("▶️ YOUTUBE – SHORTS", yt))
+        if texts.get("yellow"):
+            msgs.append(("📒 FACEBOOK – ЖОВТА СТОРІНКА" + (" (вручну о 12:00)" if texts.get("yellow_manual") else ""),
+                         texts["yellow"] + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT))
+        if texts.get("white"):
+            msgs.append(("📘 FACEBOOK – БІЛА СТОРІНКА",
+                         texts["white"] + "\n\n💬 Перший коментар:\n" + FB_COMMENT))
+        for head, body_ in msgs:
+            tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK,
+                                      "text": f"{head}\n━━━━━━━━━━\n\n{body_}", "disable_web_page_preview": "true"})
         log("Матеріали для TikTok надіслано в службовий чат.")
     except Exception as e:  # noqa: BLE001
         log(f"TikTok-матеріали: помилка – {e}")
@@ -2518,9 +2535,10 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
         story_date = (s["label"][0].upper() + s["label"][1:]) if s["kind"] == "month" and s.get("label") \
             else _period_label(start, today)
         step("Сторіз", lambda: make_and_post_story(s["image"], story_date, story_blocks_summary(s["kind"], rows), s["kind"]))
-        step("TikTok", lambda: send_tiktok_pack(s["kind"], rows, s["image"], story_date, start, mp))
-        if yellow_reels:   # після відео – щоб текст для жовтої йшов у «Рілзах» одразу під ним
-            step("Жовта FB", lambda: send_yellow_reels_text(build_yellow_summary(s["kind"], rows, s.get("label")), today))
+        # 1.12.2026 (Юля): у «Рілзах» – окремий текст для кожної соцмережі (жовта – тут же, замість send_yellow_reels_text)
+        reels_texts = {"instagram": ig_text, "white": fb_text,
+                       "yellow": build_yellow_summary(s["kind"], rows, s.get("label")), "yellow_manual": yellow_reels}
+        step("TikTok", lambda: send_tiktok_pack(s["kind"], rows, s["image"], story_date, start, mp, reels_texts))
         done[s["kind"]] = today
         if save:
             save()
