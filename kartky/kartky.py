@@ -860,7 +860,7 @@ def pub_threads(n: dict, topic: str | None) -> str:
         data.pop("topic_tag")
         js = requests.post(f"{THREADS_GRAPH}/{uid}/threads", data=data, timeout=60).json()
     cid = _fb_check(js)["id"]
-    for _ in range(15):
+    for _ in range(30):   # до ~90 с: Threads буває довго обробляє картку
         stt = requests.get(f"{THREADS_GRAPH}/{cid}", params={"fields": "status,error_message", "access_token": tok},
                            timeout=30).json()
         if stt.get("status") == "FINISHED":
@@ -1025,7 +1025,18 @@ def run_publish(d: date, st: dict) -> None:
                     ok_any = True
                     continue
                 try:
-                    res = PUBLISHERS[net](n, p)
+                    tries = 3 if net == "threads" else 1   # Threads іноді разово відмовляє (1.12) – пробуємо ще
+                    for attempt in range(1, tries + 1):
+                        try:
+                            res = PUBLISHERS[net](n, p)
+                            break
+                        except Exception as e:  # noqa: BLE001
+                            if attempt == tries:
+                                raise
+                            log(f"   {NET_LABEL[net]}: спроба {attempt} не вдалася ({e}) – повторю за хвилину")
+                            time.sleep(60)
+                    if attempt > 1:
+                        res += f" (з {attempt}-ї спроби)"
                     done[net] = res
                     save_state(st)   # одразу: якщо запуск обірветься, повтор не продублює
                     lines.append(f"✅ {NET_LABEL[net]}: {html.escape(res)}")
