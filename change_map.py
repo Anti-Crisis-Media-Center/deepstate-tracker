@@ -294,7 +294,9 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     _md = ImageDraw.Draw(Image.new("RGB", (10, 10)))
     _tw = size - 80
     # 24.11.2026 (Юля): жовті назви – трохи менші, щоб не «набрасувалися» (було 66/56)
-    t_lines, t_size = _wrap_title(_md, title, _tw, 44 if vertical else 48, 32 if vertical else 34, one_min=32 if vertical else 40)
+    # 1.12.2026 (Юля): на картинках багато назв (місячний – 7) займали три рядки по 48 px – «огромні».
+    # Тепер на картинках мінімум 30 px: такі назви стають у два рядки дрібніше; 1–4 назви – як було
+    t_lines, t_size = _wrap_title(_md, title, _tw, 44 if vertical else 48, 32 if vertical else 30, one_min=32 if vertical else 40)
 
     # кадр: нова ділянка + ~18 км навколо, з урахуванням широти
     frame = frame_override if frame_override is not None else new
@@ -765,6 +767,13 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         import re as _re
         # прибираємо «за добу», але дату лишаємо (з 14.11.2026 підзаголовок закінчується датою)
         subtitle = _re.sub(r" за (добу|тиждень|місяць)(?=(,? [\d.–]+)?$)", "", subtitle).replace(" – ", " ")
+        while ssz > 26 and d.textlength(subtitle, font=_font("500", ssz)) > hw:
+            ssz -= 2
+    if not vertical and d.textlength(subtitle, font=_font("500", ssz)) > hw and subtitle.startswith("позначено "):
+        # 1.12.2026: місячний з окупацією й деокупацією («… за листопад 2026») вилазив за край –
+        # прибираємо «позначено» на початку, місяць лишаємо
+        subtitle = subtitle[len("позначено "):]
+        ssz = 30
         while ssz > 26 and d.textlength(subtitle, font=_font("500", ssz)) > hw:
             ssz -= 2
     if vertical and _two_rows(subtitle):
