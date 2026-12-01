@@ -15,7 +15,6 @@ os.environ["TIKTOK_PREVIEW"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import tracker as T  # noqa: E402
 
-T.THREAD_TIKTOK = T.THREAD_TESTS          # усе, що зазвичай іде в гілку «TikTok», – у тести
 
 
 def say(text: str) -> None:
@@ -45,6 +44,8 @@ def video(kind: str, d0: str, d1: str) -> None:
 
 def main() -> None:
     req = json.loads((Path(__file__).parent / "request.json").read_text())
+    if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
+        T.THREAD_TIKTOK = T.THREAD_TESTS
     today = date.today().isoformat()
     say("🧪 ПРЕВ'Ю (не публікується): " + req.get("note", "перевірка відео"))
     for item in req.get("items", []):

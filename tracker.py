@@ -2093,7 +2093,10 @@ def youtube_text(kind: str, body: list[str], date_label: str, places: list[str],
     # «Донеччина: +17,94 км² окупованих за тиждень | мапа DeepState»
     occ, free = _period_totals(rows, "donetsk")
     net = round(occ - free, 2)
-    span = "тиждень" if kind == "week" else MONTHS_UA[int(rows[-1]["date"][5:7]) - 1]
+    # 1.12.2026: останній рядок місяця має дату 1-го наступного місяця – місяць з дня перед ним
+    # (інакше назва YouTube була «за грудень» замість «за листопад»; так само виправлено мапу в baae579)
+    _m = datetime.strptime(rows[-1]["date"], "%Y-%m-%d") - timedelta(days=1)
+    span = "тиждень" if kind == "week" else MONTHS_UA[_m.month - 1]
     if occ >= 0.01 and free >= 0.01:   # 24.11.2026 (Юля): обидва напрямки – окремо, як у Telegram, без «чистої різниці»
         a, b = (f"+{fmt_km2(occ)} км² окупованих", f"{fmt_km2(free)} км² деокупованих")
         title = f"Донеччина: {a if occ >= free else b}, {b if occ >= free else a} за {span} | мапа DeepState"
