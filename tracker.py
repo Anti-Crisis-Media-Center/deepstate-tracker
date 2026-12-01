@@ -1014,6 +1014,10 @@ def build_fb_teaser(day: str, results: dict, names: dict | None = None, cta: str
     if all(f.endswith("без змін.") for f in found):   # день без змін – одне речення (рішення Юлі 17.11)
         found = ["Донеччина й Луганщина: за добу на мапі DeepState без змін."]
     lines += found
+    # 1.12.2026 (Юля): на FB (біла й жовта) «За даними DeepStateMap.» – у кожному дописі, ПЕРЕД закликом, щоб 👇
+    # був останнім рядком і показував на коментар. Threads – як було (без рядка джерела, рішення 24.11)
+    if cta in (FB_YELLOW_CTA, FB_WHITE_CTA):
+        lines += ["", SOURCE_LINE]
     lines += ["", cta or SUB_CTA]
     return "\n".join(lines)
 
@@ -1048,7 +1052,7 @@ def build_fb_summary_teaser(kind: str, rows: list[dict], label: str | None = Non
     if all(l.endswith("без змін.") for l in lines[2:]):
         lines = [title, "", f"Донеччина й Луганщина: за {word} на мапі DeepState без змін."]
     # один заклик – у Telegram (23.11.2026, варіант Б); «повний перелік» прибрано: перелік тепер у самому дописі
-    lines += ["", FB_WHITE_CTA]
+    lines += ["", SOURCE_LINE, "", FB_WHITE_CTA]   # 1.12.2026: джерело перед закликом (👇 – останнім рядком)
     return "\n".join(lines)
 
 
@@ -1090,7 +1094,7 @@ def build_yellow_summary(kind: str, rows: list[dict], label: str | None = None) 
         paras = [f"Донеччина й Луганщина: за {word} на мапі DeepState без змін."]
     else:
         paras += [f"{where[k][0].upper()}{where[k][1:]} змін немає." for k in quiet]
-    return "\n\n".join([title, *paras, FB_YELLOW_CTA])
+    return "\n\n".join([title, *paras, SOURCE_LINE, FB_YELLOW_CTA])   # 1.12.2026: джерело перед закликом
 
 
 FB_GRAPH = "https://graph.facebook.com/" + (os.getenv("FB_GRAPH_VERSION", "v24.0").strip() or "v24.0")
