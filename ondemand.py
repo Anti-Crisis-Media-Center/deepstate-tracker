@@ -30,7 +30,7 @@ import requests
 
 TOK = os.getenv("ANALYTICS_BOT_TOKEN", "").strip()
 CHAT = os.getenv("ANALYTICS_CHAT_ID", "").strip() or os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
-THREAD = os.getenv("THREAD_ANALYTICS", "587")
+THREAD = os.getenv("THREAD_ANALYTICS", "5")
 API = f"https://api.telegram.org/bot{TOK}/"
 BUTTONS = [(1, "Доба"), (3, "3 дні"), (7, "7 днів"), (14, "14 днів"), (30, "30 днів")]
 
