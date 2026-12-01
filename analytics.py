@@ -463,8 +463,43 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         if others:
             avg_o = sum((p["reach"] or 0) for p in others) / len(others)
             lines.append(f"📰 Інші дописи: {len(others)}, середнє охоплення {fmt(avg_o)}")
+    lines += _index_lines(posts)
     lines += _format_lines(posts, in_rubric)
     return lines + [""]
+
+
+def _pct(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",") + "%"
+
+
+def _index_lines(posts: list) -> list[str]:
+    """1.12.2026 (рішення Юлі): два рядки для розбору 13.01 – щоб порівнювати майданчики між собою.
+    Індекс DeepState = медіана охоплення дописів DeepState / медіана охоплення решти дописів того самого
+    майданчика (без Меморіалу, листівок і зведень поліції): 2,0 – удвічі краще за наш звичайний контент.
+    Залученість = (реакції + коментарі + поширення) / охоплення. Reels FB не враховуємо – Meta не віддає реакції."""
+    import statistics
+    rubric = [t for lbl, t in RUBRICS if not lbl.startswith("🗺")]
+    ds = [p for p in posts if is_deepstate(p["text"]) and p.get("reach")]
+    ot = [p for p in posts if not is_deepstate(p["text"]) and not any(t(p) for t in rubric) and p.get("reach")]
+    if not ds:
+        return []
+    out = []
+    if len(ot) >= 2:
+        m_ds, m_ot = statistics.median(p["reach"] for p in ds), statistics.median(p["reach"] for p in ot)
+        if m_ot:
+            out.append(f"📈 Індекс DeepState: {m_ds / m_ot:.1f}".replace(".", ",")
+                       + f" (медіана {fmt(m_ds)} проти {fmt(m_ot)} в інших дописах)")
+    else:
+        out.append("📈 Індекс DeepState: мало інших дописів для порівняння")
+
+    def eng(ps):
+        ps = [p for p in ps if "eng" in p and not p.get("reel")]
+        r = sum(p["reach"] for p in ps)
+        return (sum(p["eng"] or 0 for p in ps) / r * 100) if r else None
+    e_ds, e_ot = eng(ds), eng(ot)
+    if e_ds is not None:
+        out.append(f"💬 Залученість: DeepState {_pct(e_ds)}" + (f" · інші {_pct(e_ot)}" if e_ot is not None else ""))
+    return out
 
 
 def _kind_label(p: dict) -> str:
@@ -570,7 +605,7 @@ def build() -> str:
             else f"у дужках — зміна до {prev}")
     lines.append(f"<i>Охоплення — за {per}, {cmp_}. Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, "
                  f"посилання в коментарі сторінки (одразу чи пізніше за 15 хв), відео, без посилання. Facebook і Instagram — лише за "
-                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням{"; дописи там – теж за вчора" if DAYS == 1 else ""}. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.</i>")
+                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням{"; дописи там – теж за вчора" if DAYS == 1 else ""}. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить. Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів майданчика; залученість – реакції, коментарі й поширення на 100 охоплених.</i>")
     return "\n".join(lines)
 
 
