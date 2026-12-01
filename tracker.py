@@ -2670,7 +2670,10 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         _start = (datetime.strptime(dates[0], "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
         word += f", {_dd(dates[-1])}" if kind == "day" else f" {_dd(_start)}–{_dd(dates[-1])}"
         if kind == "month":   # 24.11.2026: «за листопад», а не «за місяць 31.10–30.11»
-            word = "за " + MONTHS_UA[int(dates[-1][5:7]) - 1] + " " + dates[-1][:4]   # рік – рішення Юлі 28.11
+            # 1.12.2026: останній рядок місяця має дату 1-го наступного місяця (порівняння 30.11→1.12) –
+            # місяць беремо з дня перед ним, інакше на мапі було «за грудень» замість «за листопад»
+            _m = datetime.strptime(dates[-1], "%Y-%m-%d") - timedelta(days=1)
+            word = "за " + MONTHS_UA[_m.month - 1] + " " + str(_m.year)   # рік – рішення Юлі 28.11
         sub = f"{fmt_km2(abs(km))} км² позначено {'окупованими' if km > 0 else 'деокупованими'} {word}"
         files = files_override or [CHANGES_DIR / f"{d}.geojson" for d in dates]
         bd = change_map.breakdown(files, key)

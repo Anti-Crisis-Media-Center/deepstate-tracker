@@ -36,7 +36,7 @@ def video(kind: str, d0: str, d1: str) -> None:
     mp = T.make_change_map(kind, [x["date"] for x in rows], nets, rp, f"map_{kind}.jpg", T._change_areas(rows, main))
     lbl = T._period_label(start, d1)
     if kind == "month":   # як у справжньому запуску 1-го числа: «Листопад 2026» (рішення Юлі 28.11)
-        m = date.fromisoformat(d1)
+        m = date.fromisoformat(d1) - timedelta(days=1)   # «to» = 1-ше наступного місяця, як у справжньому запуску
         lbl = f"{T.MONTHS_UA[m.month - 1]} {m.year}"
         lbl = lbl[0].upper() + lbl[1:]
     cover = T.COVER_WEEK if kind == "week" else getattr(T, "COVER_MONTH", T.COVER_WEEK)
