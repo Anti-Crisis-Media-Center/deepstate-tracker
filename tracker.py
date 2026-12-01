@@ -770,8 +770,8 @@ def build_text(period: str, results: dict, grey: dict | None = None, messages: l
 
 
 # Гілки службової групи «Тестування ботів АКМЦ»
-THREAD_ERRORS = os.getenv("THREAD_ERRORS", "3")
-THREAD_TIKTOK = os.getenv("THREAD_TIKTOK", "4")
+THREAD_ERRORS = os.getenv("THREAD_ERRORS", "588")   # «Помилки» (з 1.12.2026; раніше 3)
+THREAD_TIKTOK = os.getenv("THREAD_TIKTOK", "586")   # «Рілзи» (з 1.12.2026; раніше 4)
 THREAD_TESTS = os.getenv("THREAD_TESTS", "407")   # гілка «DeepState» (з 25.11.2026; раніше «Тести» = 6)
 
 

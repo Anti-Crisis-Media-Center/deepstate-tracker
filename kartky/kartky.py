@@ -55,7 +55,7 @@ TEST = os.getenv("KARTKY_TEST", "1").strip() != "0"
 FORCE = os.getenv("KARTKY_FORCE", "0").strip() == "1"
 TG_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 REVIEW_CHAT = os.getenv("KARTKY_CHAT_ID", "-1003946430136").strip()      # Суперчат АКМЦ
-REVIEW_THREAD = os.getenv("KARTKY_THREAD_ID", "6").strip()              # гілка «Тести»
+REVIEW_THREAD = os.getenv("KARTKY_THREAD_ID", "585").strip()            # гілка «Листівки» (з 1.12.2026)
 CHANNEL = os.getenv("TELEGRAM_CHAT_ID", "@acmc_ua").strip() or "@acmc_ua"
 
 MARKERS = {"#TG": "tg", "#FB": "fb", "#FB_БІЛА": "fb", "#FBБІЛА": "fb", "#FB-БІЛА": "fb",

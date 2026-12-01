@@ -633,7 +633,7 @@ def send(text: str) -> None:
     first = None
     for i, part in enumerate(parts):
         r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                          data={"chat_id": chat, "message_thread_id": os.getenv("THREAD_ANALYTICS", "5"),
+                          data={"chat_id": chat, "message_thread_id": os.getenv("THREAD_ANALYTICS", "587"),
                                 "text": part, "parse_mode": "HTML", "disable_notification": "true" if i else "false",
                                 "disable_web_page_preview": "true"}, timeout=40).json()
         if not r.get("ok"):
