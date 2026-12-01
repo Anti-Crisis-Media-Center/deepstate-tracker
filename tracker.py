@@ -2029,11 +2029,24 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
                 centered(f"{fmt_km2(val)} км²", f800(104), y, col)
                 centered(word, f500(46), y + 120, white)
                 ln = near_phrase(xs, [])
-                fs = 36
-                while d.textlength(ln, font=f500(fs)) > 960 and fs > 28:
-                    fs -= 2
-                centered(ln, f500(fs), y + 180, grey)
-                y += 260
+                # 1.12.2026 (Юля): у місячному 6 назв не влазили в рядок навіть дрібно й обрізалися з обох
+                # боків кадру – тепер переносимо по комах на новий рядок (до 3 рядків), як в одному напрямку
+                fs, parts_ = 36, ln.split(", ")
+                for fs in (36, 34, 30):
+                    wl, cur = [], ""
+                    for i_, pt in enumerate(parts_):
+                        cand = cur + (", " if cur else "") + pt
+                        if cur and d.textlength(cand + ("," if i_ < len(parts_) - 1 else ""), font=f500(fs)) > 960:
+                            wl.append(cur + ",")
+                            cur = pt
+                        else:
+                            cur = cand
+                    wl.append(cur)
+                    if len(wl) <= 3:
+                        break
+                for j_, wln in enumerate(wl):
+                    centered(wln, f500(fs), y + 180 + j_ * (fs + 10), grey)
+                y += 260 + (len(wl) - 1) * (fs + 10)
             y += 30
             continue
         if nm:
