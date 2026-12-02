@@ -259,7 +259,7 @@ def facebook(PAGE_ID: str = PAGE_ID):
     out["fol"], _ = _closed_reach(f"{G}/{PAGE_ID}/insights", "page_daily_follows_unique", ptok)
     out["unf"], _ = _closed_reach(f"{G}/{PAGE_ID}/insights", "page_daily_unfollows_unique", ptok)
     posts = get(f"{G}/{PAGE_ID}/posts", fields="id,message,created_time,permalink_url,shares,status_type,"
-                "attachments{media_type,type},reactions.summary(true).limit(0),comments.summary(true).limit(0)",
+                "attachments{media_type,type,target{id}},reactions.summary(true).limit(0),comments.summary(true).limit(0)",
                 since=int(FBIG_SINCE.timestamp()), until=int(FBIG_UNTIL.timestamp()), limit=50, access_token=ptok)
     for p in posts.get("data", []):
         eng = ((p.get("reactions") or {}).get("summary", {}).get("total_count", 0)
@@ -271,11 +271,17 @@ def facebook(PAGE_ID: str = PAGE_ID):
             if reach is not None:
                 break
         kind, late = _fb_format(p, PAGE_ID, ptok)
+        comm = (p.get("comments") or {}).get("summary", {}).get("total_count", 0)
+        own = _own_comments(p["id"], PAGE_ID, ptok) if comm else 0   # 2.12.2026: власний коментар сторінки (посилання) – не реакція читачів
+        comm = max(0, comm - own)
+        eng = max(0, eng - own)
+        att0 = ((p.get("attachments") or {}).get("data") or [{}])[0]
         out["posts"].append({"id": p.get("id"), "text": p.get("message", ""), "url": p.get("permalink_url"),
+                             "vid": str((att0.get("target") or {}).get("id") or ""),
                              "reach": reach, "eng": eng, "kind": kind, "late": late,
                              "lclicks": _link_clicks(p["id"], ptok),
                              "react": (p.get("reactions") or {}).get("summary", {}).get("total_count", 0),
-                             "comm": (p.get("comments") or {}).get("summary", {}).get("total_count", 0)})
+                             "comm": comm})
     _fb_reels(PAGE_ID, ptok, out["posts"])
     out["gains"] = _fb_gains(PAGE_ID, tok)
     return out
@@ -307,6 +313,15 @@ def _fb_gains(page_id: str, tok: str) -> dict:
     return {"items": g, "from": start, "to": b, "partial": start != a}
 
 
+def _own_comments(post_id: str, page_id: str, ptok: str) -> int:
+    """Скільки коментарів під дописом залишила сама сторінка (2.12.2026). Помилка – 0."""
+    try:
+        cm = get(f"{G}/{post_id}/comments", fields="from{id}", filter="toplevel", limit=50, access_token=ptok)
+        return sum(1 for c in cm.get("data", []) if (c.get("from") or {}).get("id") == page_id)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _fb_reels(page_id: str, ptok: str, posts: list) -> None:
     """Reels сторінки (28.11.2026): /posts їх може не віддавати, тож добираємо окремо й не дублюємо.
     Будь-яка помилка тут лише пишеться в журнал і звіт не ламає."""
@@ -322,8 +337,8 @@ def _fb_reels(page_id: str, ptok: str, posts: list) -> None:
             if ct and not (FBIG_SINCE <= datetime.fromisoformat(ct.replace("+0000", "+00:00")) < FBIG_UNTIL):
                 continue
             vid = str(v.get("id"))
-            if any(str(p.get("id", "")).endswith("_" + vid) for p in posts):
-                continue   # уже є серед дописів
+            if any(str(p.get("id", "")).endswith("_" + vid) or p.get("vid") == vid for p in posts):
+                continue   # уже є серед дописів (2.12.2026: і за id відео в допису – інакше Reels рахувався двічі)
             reach = None
             for metric in ("post_impressions_unique", "blue_reels_play_count"):
                 reach = _metric(get(f"{G}/{vid}/video_insights", metric=metric, access_token=ptok))
