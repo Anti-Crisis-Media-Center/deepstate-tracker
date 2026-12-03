@@ -12,7 +12,8 @@
   "2026-11-28": "2026-11-27T18:00+02:00",
   "2026-11-29": "no-events",
   "2026-11-30": "no-events",
-  "2026-12-01": "2026-11-30T18:00+02:00"
+  "2026-12-01": "2026-11-30T18:00+02:00",
+  "2026-12-04": "no-events"
  },
  "published": {
   "2026-11-19": "no-events",
@@ -72,35 +73,30 @@
   }
  },
  "seen_cards": {
-  "1tpZEq9duveTq9PilxY92nbKw_NxcnHAz": {
-   "15oIYIHzLSngtvL2Q4TGsyNImDtZ82Gv5": "2026-11-28T13:09:04.870Z",
-   "1OBDvSh0eJqYN7z2mZ4t_DwNazidH4Xdi": "2026-11-28T13:09:04.827Z",
-   "1UJUmVigON4Z0Ctl7tVuJ55pgV4IxjOlu": "2026-11-28T13:09:04.812Z"
+  "1P3hBBrO_tRPxWLAck7DmL-pSOlFkPrcz": {
+   "1JN8fh8PCWS0fdXJx1UVQtHcyA5N-UJDv": "2026-12-01T15:08:12.204Z",
+   "1RHUFNQEC0AwWC0WvpD47_PZE0yb_kgRM": "2026-12-01T15:08:12.060Z",
+   "1Ymp4l-9W9Xpy1ooGbccfi-oJ52QFPuc7": "2026-12-01T15:08:12.060Z"
   },
-  "1P3hBBrO_tRPxWLAck7DmL-pSOlFkPrcz": {},
   "1MeRqUWqIPxNuWHF6xcdMNyDDqnh6F9Yn": {
    "15DphJdi3zGzia8aeltNCrOC83mfQTgSQ": "2026-11-18T16:31:40.568Z",
    "13cFqcKRWgW1SN0cZaJDo-Aqxb1UduC3W": "2026-11-18T16:31:36.405Z",
    "1myFc8gjaiZhpWA5E_tUUfSwrcRQJwzVU": "2026-11-18T16:31:32.636Z"
   },
-  "1o3rT9A4-GFLFVYeA03kir8bS1Ui2NoQF": {},
-  "1xslzp545-QafG-PXAMuWnHCkhTA29jxV": {},
+  "1o3rT9A4-GFLFVYeA03kir8bS1Ui2NoQF": {
+   "1dYBEstmY6fr_hS_CgHyVPjt7OCaYbRwz": "2026-12-02T20:50:18.295Z",
+   "1LsILtDAm0Q_nKs9IauwaHccnDqAYSS-Y": "2026-12-02T20:50:10.190Z",
+   "1Lrv3cyP_1kWLBKkEHpjQgE7jOhJNZC0G": "2026-12-02T20:50:03.008Z"
+  },
+  "1xslzp545-QafG-PXAMuWnHCkhTA29jxV": {
+   "15J8fR3Y7UEMA2arzvqCpzpCFeP2A7RWg": "2026-12-02T10:56:55.583Z",
+   "1zeKy6re9J3cImBFwymDSQXzP0EQb-hQO": "2026-12-02T10:54:43.308Z",
+   "1_aZs95elT2eI4PNljsqeskuXOyJZhug-": "2026-12-02T10:54:23.336Z"
+  },
   "1sYGTIIUlJgnucWuSTQCUPP0yCiHkHzXp": {},
   "1TMTeFiYpZkIpnOS_qE40X_JWPkahfToX": {}
  },
  "seen_cal": {
-  "go1vdb90cesf3ja6gl3rih7k0k_20261201": {
-   "sig": "82ec33eb938f",
-   "sec": {
-    "tg": "7b1b6265f0d8",
-    "fb": "5fadca1ec88c",
-    "fby": "36b39f6ac5ba",
-    "ig": "e495710cba4a",
-    "topic": "31f4645934bd",
-    "threads": "d86b2d96abc3",
-    "stories": "da39a3ee5e6b"
-   }
-  },
   "njopmafsbps6scbhm2250603qs_20261205": {
    "sig": "d0067b9ae1f9",
    "sec": {
@@ -209,5 +205,5 @@
    "sec": {}
   }
  },
- "seen_cal_ts": "2026-11-30T16:44:52Z"
+ "seen_cal_ts": "2026-12-03T16:56:18Z"
 }
