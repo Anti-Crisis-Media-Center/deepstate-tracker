@@ -1758,6 +1758,60 @@ def localize_messages(messages: list[dict], date: str, results: dict) -> list[di
         out.append({**m, "text": f"Повідомлено {what} поблизу: {', '.join(names)}.", "retold": True})
     return out
 
+def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: str, places: list) -> tuple[list, list]:
+    """Звірка мапи з повідомленнями DeepState (хвиля 2, увімкнено 3.12.2026). Внутрішня – читачі не бачать.
+    ⚠️ warn: DeepState написав про нашу область, а біля названого пункту за добу змін на мапі немає
+       (може означати, що мапа оновиться пізніше або ми не так зіставили назву) – одразу в гілку «DeepState».
+    ℹ️ info: на мапі є ділянка від 0,3 км², а в повідомленнях DeepState про неї нічого – раз на тиждень."""
+    warn, info = [], []
+    used_ids = {m["id"] for m in used}
+    for m in raw:
+        if m["id"] not in used_ids:
+            warn.append(f"{m['time']:%d.%m %H:%M} DeepState: «{m['text'][:160]}» – а біля цієї назви за добу змін на мапі немає.")
+    try:
+        import change_map
+        from shapely.ops import unary_union
+        for key, cfg in OBLASTS.items():
+            red, blue, _ = change_map._timeline(change_map._load_steps([CHANGES_DIR / f"{date}.geojson"], key))
+            for kind, g in (("окупованими", red), ("деокупованими", blue)):
+                if g is None or g.is_empty:
+                    continue
+                u = unary_union(g)
+                for part in [p for p in getattr(u, "geoms", [u]) if not p.is_empty]:
+                    km2 = area_km2(part)
+                    if km2 < 0.3:
+                        continue
+                    if any(_mentioned_names([date], [part], m["text"]) for m in raw):
+                        continue
+                    near = nearest_places([part], places, cfg["name_ua"])[:2]
+                    info.append(f"{date[8:10]}.{date[5:7]}: " + f"{km2:.2f}".replace(".", ",") + f" км² позначено {kind} біля "
+                                f"{', '.join(near) or cfg['name_ua']} – у повідомленнях DeepState про це нічого.")
+    except Exception as e:  # noqa: BLE001
+        log(f"Звірка з повідомленнями: не вдалося перевірити ділянки – {e}")
+    return warn, info
+
+
+def send_crosscheck(warn: list, info_week: list, today: str) -> None:
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+    parts = []
+    if warn:
+        parts.append("⚠️ Звірка з повідомленнями DeepState (внутрішнє, читачі не бачать):\n" + "\n".join(f"• {w}" for w in warn))
+    if info_week:
+        parts.append("ℹ️ Звірка за тиждень – ділянки без повідомлень DeepState (це нормально, DeepState пише не про все):\n"
+                     + "\n".join(f"• {w}" for w in info_week[:15]))
+    if not parts:
+        return
+    log("Звірка: " + " | ".join(parts)[:400])
+    if DRY_RUN or not token or not chat_id:
+        return
+    try:
+        tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TESTS,
+                                  "text": "\n\n".join(parts)[:4000], "disable_notification": True})
+    except Exception as e:  # noqa: BLE001
+        log(f"Звірка: не вдалося надіслати – {e}")
+
+
 def pick(nm, which: str) -> list:
     """Назви для рядка про окупацію (which="occ") чи деокупацію ("deocc"). Якщо за період був лише
     один напрямок – повний список, як і раніше."""
@@ -2344,6 +2398,7 @@ HISTORY_FIELDS = [
     "donetsk_to_grey_km2", "luhansk_to_grey_km2", "donetsk_to_grey_places", "luhansk_to_grey_places",
     "donetsk_penetration_cities", "luhansk_penetration_cities",
     "threads_followers", "instagram_followers",
+    "crosscheck_info",
 ]
 
 
@@ -2995,12 +3050,18 @@ def main() -> int:
         save_json(CHANGES_DIR / f"{today}.geojson", {"type": "FeatureCollection", "features": feats})
 
     messages = get_messages(base_state.get("deepstate_id"), deepstate.get("id"), oblasts, places)
+    raw_messages = messages
     messages = localize_messages(messages, today, results)
+    try:   # звірка мапи з повідомленнями DeepState – внутрішня, на публікацію не впливає (3.12.2026)
+        cc_warn, cc_info = crosscheck_messages(raw_messages, messages, results, today, places)
+    except Exception as e:  # noqa: BLE001
+        log(f"Звірка з повідомленнями не вдалася: {e}")
+        cc_warn, cc_info = [], []
     log(f"Повідомлень DeepState про Донеччину/Луганщину за період: {len(messages)}")
 
     tg_names = {k: place_names([today], k) for k in OBLASTS
                 if results[k]["newly_km2"] or results[k]["deocc_km2"]}
-    text = build_text(period, results, grey, None, tg_names)   # повідомлення DeepState – лише в історію (звірка – хвиля 2)
+    text = build_text(period, results, grey, None, tg_names)   # повідомлення DeepState – лише в історію (звірка – з 3.12.2026, внутрішня)
 
     # Зберігаємо стан ДО публікації: якщо Telegram впаде, дані не загубляться
     if current_state and current_state["date"] < today:
@@ -3028,7 +3089,17 @@ def main() -> int:
         "instagram_followers": ig_api.followers(FB_GRAPH, *fb_page_credentials(), log) or "",
         "messages_count": len(messages),
         "messages": " | ".join(f"{m['time']:%d.%m %H:%M} {m['text']}" for m in messages),
+        "crosscheck_info": " || ".join(cc_info),
     })
+    try:   # ⚠️ – щодня, якщо є; ℹ️ – зведення за тиждень щопонеділка (3.12.2026)
+        week = []
+        if now.weekday() == 0:
+            since = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+            week = [x for r in read_history() if since < r.get("date", "") <= today
+                    for x in (r.get("crosscheck_info") or "").split(" || ") if x]
+        send_crosscheck(cc_warn, week, today)
+    except Exception as e:  # noqa: BLE001
+        log(f"Звірка: не вдалося підсумувати – {e}")
 
     day_map = make_change_map("day", [today], {k: results[k]["newly_km2"] - results[k]["deocc_km2"] for k in OBLASTS},
                               {k: results[k]["newly_places"] + results[k]["deocc_places"] for k in OBLASTS}, "map_day.jpg",
