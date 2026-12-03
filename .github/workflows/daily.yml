@@ -39,7 +39,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 140
     steps:
+      # 3.12.2026: запуск, що чекав у черзі (concurrency), брав код і стан на момент СВОГО старту в розкладі,
+      # а не після попереднього запуску – не бачив «вже опубліковано» і публікував удруге.
+      # ref: main – беремо найсвіжіший main у момент, коли задача реально починається.
       - uses: actions/checkout@v5
+        with:
+          ref: main
 
       - uses: actions/setup-python@v6
         with:

@@ -20,6 +20,7 @@ import re
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 from datetime import date, datetime, timedelta
@@ -2854,6 +2855,21 @@ def _vertical(img: Path, out: Path) -> Path:
 # ============================ MAIN ============================
 
 
+def refresh_state(current_path):
+    """Підтягнути свіжий main (лише в GitHub Actions) і перечитати стан. Збій – не страшний."""
+    if os.getenv("GITHUB_ACTIONS") != "true" or DRY_RUN:
+        return None
+    try:
+        r = subprocess.run(["git", "pull", "-q", "--ff-only", "origin", "main"],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            log(f"Свіжий стан не підтягнувся (git pull): {r.stderr.strip()[:200]}")
+        return load_json(current_path) if current_path.exists() else None
+    except Exception as e:
+        log(f"Свіжий стан не підтягнувся: {e}")
+        return None
+
+
 def main() -> int:
     now = datetime.fromisoformat(os.environ["NOW"]).astimezone(KYIV) if os.getenv("NOW") else datetime.now(KYIV)
     today = now.strftime("%Y-%m-%d")
@@ -2887,6 +2903,9 @@ def main() -> int:
             else:
                 now = publish_at
             today = now.strftime("%Y-%m-%d")
+        # 3.12.2026: перед публікацією ще раз беремо свіжий стан із репозиторію – інший запуск
+        # міг опублікувати, поки цей чекав (того ранку вийшло двічі: 8:00 і 8:03).
+        current_state = refresh_state(current_path) or current_state
         if all_done(current_state):
             log("Сьогодні вже все опубліковано. Вихід.")
             return 0
