@@ -1,0 +1,39 @@
+name: Разова перевірка дублів 3.12 (видалити після)
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          FB: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+          TH: ${{ secrets.THREADS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse
+          def get(url):
+              try:
+                  with urllib.request.urlopen(url, timeout=30) as r: return json.load(r)
+              except urllib.error.HTTPError as e:
+                  try: return json.load(e)
+                  except Exception: return {"error": str(e)}
+          G="https://graph.facebook.com/v21.0/"
+          fb=os.environ["FB"]
+          tok={}
+          for pid in ["414302258746592","111460408546782"]:
+              tok[pid]=get(G+pid+"?fields=access_token&access_token="+fb).get("access_token", fb)
+          def show(label, oid, tokens):
+              for t in tokens:
+                  r=get(G+oid+"?fields=id&access_token="+t)
+                  if "id" in r: print(f"{label}: Є (не видалено)"); return
+              print(f"{label}: НЕМАЄ – {str(r.get('error',{}).get('message',''))[:90]}")
+          show("Жовта FB 8:00", "414302258746592_1614139850729305", [tok["414302258746592"]])
+          show("Жовта FB 8:03", "414302258746592_1614141594062464", [tok["414302258746592"]])
+          show("Сторіз FB 8:00", "2201661630696724", [tok["111460408546782"], fb])
+          show("Сторіз FB 8:03", "1447604103719721", [tok["111460408546782"], fb])
+          show("Сторіз IG 8:00", "18127277270515560", [tok["111460408546782"], fb])
+          show("Сторіз IG 8:03", "18150644935584612", [tok["111460408546782"], fb])
+          th=os.environ["TH"]
+          for label, oid in [("Threads 8:00","18121983959044518"),("Threads 8:03","18105755333421550")]:
+              r=get("https://graph.threads.net/v1.0/"+oid+"?fields=id,timestamp&access_token="+th)
+              print(f"{label}: " + ("Є (не видалено)" if "id" in r else "НЕМАЄ – "+str(r.get('error',{}).get('message',''))[:90]))
+          PY
