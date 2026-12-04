@@ -99,22 +99,22 @@
  },
  "seen_cal": {
   "njopmafsbps6scbhm2250603qs_20261205": {
-   "sig": "d0067b9ae1f9",
+   "sig": "2fe7cc986cf8",
    "sec": {
-    "tg": "55f8166ef312",
-    "fb": "40a93ec0a73b",
-    "fby": "14f9a4747172",
-    "ig": "2bafe5682660",
+    "tg": "5524648934af",
+    "fb": "0693cf0370fd",
+    "fby": "04271c7bcec8",
+    "ig": "56905b5f0239",
     "topic": "00e8bce11e66",
-    "threads": "dbd443a55cf1",
+    "threads": "3ecec0a3c981",
     "stories": "da39a3ee5e6b"
    }
   },
   "7onnqkl1eoccmdurt42ge0q2qc_20261206": {
-   "sig": "f769326b0d1e",
+   "sig": "a7f732e70573",
    "sec": {
-    "tg": "ca83cf24d475",
-    "fb": "0b81037b3a36",
+    "tg": "3f8e7eca7a61",
+    "fb": "6ba8803730a1",
     "fby": "87f134a64042",
     "ig": "88b4874748ca",
     "topic": "d6606a00f6ab",
@@ -137,10 +137,10 @@
    }
   },
   "7q0aqnshdqqotai4m53jne80l0_20261210": {
-   "sig": "7c55270b462b",
+   "sig": "05e27f30f311",
    "sec": {
-    "tg": "af9141794066",
-    "fb": "6cc2e122f74f",
+    "tg": "233e3f3b1377",
+    "fb": "1f44747885b3",
     "fby": "df660be201fc",
     "ig": "3ee80c77dfbe",
     "topic": "e0cc09af385b",
@@ -162,11 +162,11 @@
    }
   },
   "944aekoo5ph7qgqs7quv1bedqs_20261225": {
-   "sig": "e5885dc9377e",
+   "sig": "e32dbb1923cf",
    "sec": {
     "tg": "b217d0e9ecd3",
     "fb": "5cb6a940be22",
-    "fby": "2bbeba6b6c4d",
+    "fby": "b843c6fec490",
     "ig": "de7c94efdf5d",
     "topic": "274fa88e23fa",
     "threads": "e8d81860e304",
@@ -206,5 +206,5 @@
    "sec": {}
   }
  },
- "seen_cal_ts": "2026-12-03T17:32:38Z"
+ "seen_cal_ts": "2026-12-04T18:18:32Z"
 }
