@@ -19,12 +19,21 @@ import tracker  # noqa: E402
 GREY = ROOT / "data" / "grey"
 
 
+def newly_occupied(day: str, key: str) -> list:
+    p = ROOT / "data" / "changes" / f"{day}.geojson"
+    if not p.exists():
+        return []
+    from shapely.geometry import shape
+    return [shape(f["geometry"]) for f in json.loads(p.read_text())["features"]
+            if f["properties"].get("oblast") == key and f["properties"].get("change") == "occupied"]
+
+
 def grey_day(prev: str, cur: str, key: str = "donetsk") -> dict:
     a = json.loads((GREY / f"{prev}.json").read_text())["unknown"].get(key)
     b = json.loads((GREY / f"{cur}.json").read_text())["unknown"].get(key)
     cfg = tracker.OBLASTS[key]
     return tracker.grey_change(tracker.geom_from_json(a), tracker.geom_from_json(b),
-                               tracker.get_settlements(), cfg["name_ua"], cfg["title"])
+                               tracker.get_settlements(), cfg["name_ua"], cfg["title"], newly_occupied(cur, key))
 
 
 def test_dobropillia_shrunk_not_expanded_2026_12_04():
@@ -83,3 +92,16 @@ def test_month_label_is_previous_month_2026_12_01():
     last_row = "2026-12-01"   # місяць закінчується 1-м числом наступного
     m = datetime.strptime(last_row, "%Y-%m-%d") - timedelta(days=1)
     assert tracker.MONTHS_UA[m.month - 1].startswith("листопад")
+
+
+def test_grey_to_occupied_is_not_shrink_2026_12_03():
+    """3.12: сіра зона біля Костянтинівки стала окупованою (Іванопілля, 4,56 км²) – це окупація,
+    а не «зменшився район проникнення»."""
+    g = grey_day("2026-12-02", "2026-12-03")
+    assert "зменшився" not in tracker.penetration_sentence(g)
+
+
+def test_grey_to_occupied_is_not_shrink_2026_11_29():
+    """29.11: Червоне, 2,87 км² із сірої зони стало окупованим – не «зменшився біля Часового Яру»."""
+    g = grey_day("2026-11-28", "2026-11-29")
+    assert "Часового Яру на мапі DeepState зменшився" not in tracker.penetration_sentence(g)

@@ -2386,7 +2386,7 @@ def geom_to_json(g):
 GREY_DIR = DATA / "grey"
 
 
-def grey_change(prev_u, cur_u, places: list, name_ua: str, title: str = "") -> dict:
+def grey_change(prev_u, cur_u, places: list, name_ua: str, title: str = "", newly_occ: list | None = None) -> dict:
     """Зміна сірої зони (району проникнення) за добу в одній області – окремою функцією для автотестів (4.12.2026)."""
     added = drop_slivers(cur_u if prev_u is None else clean_polygonal(cur_u.difference(prev_u))) if cur_u else []
     try:   # 4.12.2026: зниклі сірі ділянки – для звірки з повідомленнями («зачистка поблизу…»)
@@ -2410,7 +2410,14 @@ def grey_change(prev_u, cur_u, places: list, name_ua: str, title: str = "") -> d
     # а не «розширився» (4.12 біля Добропілля −26,55 / +0,62 км² після «зачистки», бот написав «розширився»)
     try:
         bal: dict[str, float] = {}
-        for sign, polys in ((1, added), (-1, g["gone_polys"])):
+        # зникле сіре, що стало окупованим (newly_occ), – це окупація, а не «зменшився» (3.12 Іванопілля,
+        # 29.11 Червоне): рахуємо лише ту частину, що перестала бути сірою й не стала окупованою
+        cleared = g["gone_polys"]
+        if newly_occ:
+            from shapely.ops import unary_union
+            occ = unary_union(newly_occ).buffer(1e-6)
+            cleared = drop_slivers(clean_polygonal(unary_union(cleared).difference(occ))) if cleared else []
+        for sign, polys in ((1, added), (-1, cleared)):
             for poly in polys:
                 for c in cities_near([poly], places, name_ua):
                     bal[c] = bal.get(c, 0.0) + sign * area_km2(poly)
@@ -3081,7 +3088,8 @@ def main() -> int:
     if "unknown" in base_state:
         for key, cfg in OBLASTS.items():
             prev_u = geom_from_json(base_state["unknown"].get(key))
-            grey[key] = grey_change(prev_u, unknown[key], places, cfg["name_ua"], cfg["title"])
+            grey[key] = grey_change(prev_u, unknown[key], places, cfg["name_ua"], cfg["title"],
+                                    results[key].get("newly_polys"))
             log(f"{cfg['title']}: сіра зона {grey[key]['net_km2']:+} км² (нових ділянок {grey[key]['added_km2']} км²)")
     else:
         log("У попередньому знімку немає сірої зони – її зміну покажемо з наступного дня.")
