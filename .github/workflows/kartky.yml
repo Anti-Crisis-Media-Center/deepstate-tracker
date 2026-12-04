@@ -74,6 +74,7 @@ jobs:
       - name: Листівки
         env:
           KARTKY_MODE: ${{ steps.what.outputs.mode }}
+          HC_PING_KEY: ${{ secrets.HC_PING_KEY }}   # Healthchecks.io – сигнал «я живий» (4.12.2026)
           KARTKY_DATE: ${{ steps.what.outputs.date }}
           KARTKY_FORCE: ${{ steps.what.outputs.force }}
           KARTKY_TEST: "0"                     # 0 — публікуємо (з 18.11.2026, рішення Юлі); 1 — тестовий режим

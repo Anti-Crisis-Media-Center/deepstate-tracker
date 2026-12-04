@@ -1241,6 +1241,19 @@ def run_week(start: date) -> None:
 STATE_FOR_WEEK: dict = {}
 
 
+
+def hc_ping(slug: str) -> None:
+    """Сигнал «я живий» у Healthchecks.io (4.12.2026, запобіжник без ШІ): якщо сигналу немає вчасно,
+    Юлі приходить тривога в Telegram. Ключ – секрет HC_PING_KEY; без нього або при збої – тихо пропускаємо."""
+    key = os.getenv("HC_PING_KEY", "").strip()
+    if not key or os.getenv("KARTKY_TEST") == "1":
+        return
+    try:
+        requests.get(f"https://hc-ping.com/{key}/{slug}", timeout=15)
+        log(f"Healthchecks: сигнал «{slug}» надіслано.")
+    except Exception as e:  # noqa: BLE001
+        log(f"Healthchecks: сигнал не пішов ({e}).")
+
 def main() -> int:
     st = load_state()
     STATE_FOR_WEEK.update(st)
@@ -1287,8 +1300,10 @@ def main() -> int:
                             log(f"   картка {FORMAT_LABEL[fmt]}: {f['name']}, змінено {f.get('modifiedTime')}")
         elif MODE == "publish":
             run_publish(date.fromisoformat(forced) if forced else today, st)
+            hc_ping("kartky")
         else:
             run_preview(date.fromisoformat(forced) if forced else today + timedelta(days=1), st)
+            hc_ping("kartky-preview")
             watch_cards(st)   # раз на добу, після превʼю: зведення нових карток (рішення 21.11)
     except Exception as e:  # noqa: BLE001
         import traceback

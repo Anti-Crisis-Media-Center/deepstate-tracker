@@ -2360,6 +2360,19 @@ def tiktok_daily_flag(results: dict, grey: dict) -> None:
         log(f"TikTok-позначка: помилка – {e}")
 
 
+def hc_ping(slug: str = "deepstate") -> None:
+    """Сигнал «я живий» у Healthchecks.io (4.12.2026, запобіжник без ШІ): якщо до 8:45 сигналу немає,
+    Юлі приходить тривога в Telegram. Ключ – секрет HC_PING_KEY; без нього, у тесті чи при збої – тихо пропускаємо."""
+    key = os.getenv("HC_PING_KEY", "").strip()
+    if not key or DRY_RUN:
+        return
+    try:
+        requests.get(f"https://hc-ping.com/{key}/{slug}", timeout=15)
+        log(f"Healthchecks: сигнал «{slug}» надіслано.")
+    except Exception as e:  # noqa: BLE001
+        log(f"Healthchecks: сигнал не пішов ({e}).")
+
+
 def alert(message: str) -> None:
     """Повідомлення про помилку в окремий (службовий) чат, якщо він налаштований."""
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -3033,6 +3046,7 @@ def main() -> int:
         current_state = refresh_state(current_path) or current_state
         if all_done(current_state):
             log("Сьогодні вже все опубліковано. Вихід.")
+            hc_ping()
             return 0
         if current_state and current_state.get("date") == today and current_state.get("published"):
             # Щоденний пост уже вийшов, лишилися тільки підсумки
@@ -3170,6 +3184,7 @@ def main() -> int:
         new_state["published"] = True   # щоб запасні запуски не публікували його самі
         new_state["held_for_review"] = True
         save_json(current_path, new_state)
+        hc_ping()   # бот спрацював; допис притримано – про це окреме повідомлення в гілці «DeepState»
         run_summaries(now, new_state, lambda: save_json(current_path, new_state))
         save_json(current_path, new_state)
         return 0
@@ -3178,6 +3193,7 @@ def main() -> int:
     # запасний запуск не повторить пост ще раз.
     new_state["published"] = True
     save_json(current_path, new_state)
+    hc_ping()
 
     def step(name, fn):
         try:
