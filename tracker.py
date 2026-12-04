@@ -2361,7 +2361,8 @@ def tiktok_daily_flag(results: dict, grey: dict) -> None:
 
 
 def hc_ping(slug: str = "deepstate") -> None:
-    """Сигнал «я живий» у Healthchecks.io (4.12.2026, запобіжник без ШІ): якщо до 8:45 сигналу немає,
+    """Сигнал «я живий» у Healthchecks.io (4.12.2026, запобіжник без ШІ): бот шле його, щойно прокинувся й чекає 8:00,
+    і ще раз після публікації; якщо до 7:50 сигналу немає,
     Юлі приходить тривога в Telegram. Ключ – секрет HC_PING_KEY; без нього, у тесті чи при збої – тихо пропускаємо."""
     key = os.getenv("HC_PING_KEY", "").strip()
     if not key or DRY_RUN:
@@ -3035,6 +3036,7 @@ def main() -> int:
                 log("Сьогодні вже все опубліковано. Вихід.")
                 return 0
             log(f"Зараз {now:%H:%M:%S}. Чекаю до {publish_at:%H:%M} за Києвом, щоб опублікувати вчасно…")
+            hc_ping()   # «бот на місці» – тривога Healthchecks приходить ДО 8:00, якщо жоден ранковий запуск не стартував (Юля 4.12)
             if not os.getenv("NOW"):          # у тестах не чекаємо
                 time.sleep(wait)
                 now = datetime.now(KYIV)

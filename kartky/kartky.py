@@ -938,7 +938,7 @@ PUBLISHERS = {
 
 # ============================ РЕЖИМИ ============================
 
-def wait_until(hm: tuple[int, int], d: date) -> None:
+def wait_until(hm: tuple[int, int], d: date, slug: str = "") -> None:
     target = datetime(d.year, d.month, d.day, hm[0], hm[1], tzinfo=KYIV)
     now = datetime.now(KYIV)
     if now < target and not FORCE:
@@ -946,6 +946,8 @@ def wait_until(hm: tuple[int, int], d: date) -> None:
         if secs > 3 * 3600:
             log(f"До {hm[0]}:{hm[1]:02d} ще {secs / 3600:.1f} год — завершую, запуститься пізніше.")
             sys.exit(0)
+        if slug:   # «бот на місці» – тривога Healthchecks приходить ДО публікації, якщо бот не прокинувся (Юля 4.12)
+            hc_ping(slug)
         log(f"Чекаю до {hm[0]}:{hm[1]:02d} ({secs / 60:.0f} хв)…")
         time.sleep(secs)
 
@@ -955,7 +957,7 @@ def run_preview(d: date, st: dict) -> None:
     if key in st.get("previewed", {}) and not FORCE:
         log(f"Превʼю на {key} вже надсилали.")
         return
-    wait_until(PREVIEW_AT, d - timedelta(days=1))
+    wait_until(PREVIEW_AT, d - timedelta(days=1), "kartky-preview")
     plans = build_plan(d)
     if not plans:
         log(f"На {key} подій у календарі немає.")
@@ -991,7 +993,7 @@ def run_publish(d: date, st: dict) -> None:
     if key in st.get("published", {}) and not FORCE:
         log(f"На {key} вже публікували.")
         return
-    wait_until(PUBLISH_AT, d)
+    wait_until(PUBLISH_AT, d, "kartky")
     poll(st)
     plans = build_plan(d)
     if not plans:
