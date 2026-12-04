@@ -1642,7 +1642,7 @@ def _mentioned_names(dates: list[str], parts: list, text: str | None = None) -> 
             if pos:
                 found.append((min(pos), u.distance(pt), name, pt))
         out, seen = [], set()
-        for _, _, name, pt in sorted(found):
+        for _, _, name, pt in sorted(found, key=lambda t: (t[0], t[1])):   # 4.12: без порівняння Point
             if name not in seen:
                 seen.add(name)
                 out.append((name, pt))
@@ -1758,16 +1758,34 @@ def localize_messages(messages: list[dict], date: str, results: dict) -> list[di
         out.append({**m, "text": f"Повідомлено {what} поблизу: {', '.join(names)}.", "retold": True})
     return out
 
-def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: str, places: list) -> tuple[list, list]:
+def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: str, places: list,
+                        grey: dict | None = None, oblasts: dict | None = None) -> tuple[list, list]:
     """Звірка мапи з повідомленнями DeepState (хвиля 2, увімкнено 3.12.2026). Внутрішня – читачі не бачать.
     ⚠️ warn: DeepState написав про нашу область, а біля названого пункту за добу змін на мапі немає
        (може означати, що мапа оновиться пізніше або ми не так зіставили назву) – одразу в гілку «DeepState».
     ℹ️ info: на мапі є ділянка від 0,3 км², а в повідомленнях DeepState про неї нічого – раз на тиждень."""
     warn, info = [], []
     used_ids = {m["id"] for m in used}
+    # 4.12.2026: будь-яка зміна поруч пояснює повідомлення – і окупація/деокупація, і сіра зона
+    # (нова, зникла, з окупованих у сіру). Інакше «зачистка поблизу Добропілля» (сіра зона зменшилась) – хибна ⚠️.
+    changed = []
+    for key in OBLASTS:
+        r = results.get(key, {})
+        for kind in ("newly", "deocc", "grey"):
+            changed += list(r.get(f"{kind}_polys") or [])
+        g = (grey or {}).get(key, {})
+        changed += list(g.get("added_polys") or []) + list(g.get("gone_polys") or [])
     for m in raw:
-        if m["id"] not in used_ids:
-            warn.append(f"{m['time']:%d.%m %H:%M} DeepState: «{m['text'][:160]}» – а біля цієї назви за добу змін на мапі немає.")
+        if m["id"] in used_ids:
+            continue
+        # лише якщо в тексті справді наш пункт (повна назва в межах області), а не збіг основи слова:
+        # 4.12 «Козачої Лопані» (Харківщина) за основою «Козач…» потрапило в Луганщину
+        if oblasts and not any(_mentioned_names([date], [poly], m["text"]) for poly in oblasts.values()):
+            log(f"Звірка: {m['time']:%d.%m %H:%M} – назва не з наших областей, пропускаю")
+            continue
+        if changed and _mentioned_names([date], changed, m["text"]):
+            continue
+        warn.append(f"{m['time']:%d.%m %H:%M} DeepState: «{m['text'][:160]}» – а біля цієї назви за добу змін на мапі немає.")
     try:
         import change_map
         from shapely.ops import unary_union
@@ -3020,7 +3038,12 @@ def main() -> int:
             prev_u = geom_from_json(base_state["unknown"].get(key))
             cur_u = unknown[key]
             added = drop_slivers(cur_u if prev_u is None else clean_polygonal(cur_u.difference(prev_u))) if cur_u else []
+            try:   # 4.12.2026: зниклі сірі ділянки – для звірки з повідомленнями («зачистка поблизу…»)
+                gone = drop_slivers(clean_polygonal(prev_u.difference(cur_u)) if cur_u else prev_u) if prev_u else []
+            except Exception:  # noqa: BLE001
+                gone = []
             grey[key] = {
+                "added_polys": added, "gone_polys": gone,
                 "net_km2": round(area_km2(cur_u) - area_km2(prev_u), 2),
                 "added_km2": round(sum(area_km2(p) for p in added), 2),
                 "places": nearest_places(added, places, cfg["name_ua"]),
@@ -3053,7 +3076,7 @@ def main() -> int:
     raw_messages = messages
     messages = localize_messages(messages, today, results)
     try:   # звірка мапи з повідомленнями DeepState – внутрішня, на публікацію не впливає (3.12.2026)
-        cc_warn, cc_info = crosscheck_messages(raw_messages, messages, results, today, places)
+        cc_warn, cc_info = crosscheck_messages(raw_messages, messages, results, today, places, grey, oblasts)
     except Exception as e:  # noqa: BLE001
         log(f"Звірка з повідомленнями не вдалася: {e}")
         cc_warn, cc_info = [], []
