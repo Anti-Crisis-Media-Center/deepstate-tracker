@@ -672,7 +672,8 @@ def penetration_sentence(g: dict | None) -> str:
     а бот написав «з'явився новий район проникнення»)."""
     g = g or {}
     cities = g.get("cities") or []
-    if not cities:
+    shrunk = g.get("cities_shrunk") or []
+    if not cities and not shrunk:
         return ""
     new = g.get("cities_new")
     ext = g.get("cities_ext")
@@ -691,6 +692,9 @@ def penetration_sentence(g: dict | None) -> str:
     if ext:
         out.append(f"Біля {where(ext)} на мапі DeepState розширився район проникнення "
                    + ("" if new else note) + ("." if new else ""))
+    for c, km in shrunk[:3]:   # 4.12.2026 (Юля): «зменшився … – приблизно на N км²»
+        n = str(round(km)) if km >= 2 else fmt_km2(km)
+        out.append(f"Біля {CITY_GENITIVE.get(c, c)} на мапі DeepState зменшився район проникнення (сіра зона) – приблизно на {n} км².")
     return " ".join(x.strip() for x in out)
 
 
@@ -3055,6 +3059,24 @@ def main() -> int:
                 adj = [p for p in added if p.distance(prev_u) <= 1e-5]
                 grey[key]["cities_new"] = cities_near(sep, places, cfg["name_ua"]) if sep else []
                 grey[key]["cities_ext"] = cities_near(adj, places, cfg["name_ua"]) if adj else []
+            # 4.12.2026 (рішення Юлі): біля міста сірої зони зникло більше, ніж додалося, – це «зменшився»,
+            # а не «розширився» (4.12 біля Добропілля −26,55 / +0,62 км² після «зачистки», бот написав «розширився»)
+            try:
+                bal: dict[str, float] = {}
+                for sign, polys in ((1, added), (-1, grey[key]["gone_polys"])):
+                    for poly in polys:
+                        for c in cities_near([poly], places, cfg["name_ua"]):
+                            bal[c] = bal.get(c, 0.0) + sign * area_km2(poly)
+                shrunk = [(c, -v) for c, v in sorted(bal.items(), key=lambda kv: kv[1]) if v <= -0.5]
+                if shrunk:
+                    gone_names = {c for c, _ in shrunk}
+                    grey[key]["cities_shrunk"] = shrunk
+                    for f in ("cities", "cities_new", "cities_ext"):
+                        if grey[key].get(f) is not None:
+                            grey[key][f] = [c for c in grey[key][f] if c not in gone_names]
+                    log(f"{cfg['title']}: район проникнення зменшився біля " + ", ".join(f"{c} (−{v:.2f} км²)" for c, v in shrunk))
+            except Exception as e:  # noqa: BLE001
+                log(f"Сіра зона: не вдалося порахувати зменшення біля міст – {e}")
             log(f"{cfg['title']}: сіра зона {grey[key]['net_km2']:+} км² (нових ділянок {grey[key]['added_km2']} км²)")
     else:
         log("У попередньому знімку немає сірої зони – її зміну покажемо з наступного дня.")
