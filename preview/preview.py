@@ -42,6 +42,48 @@ def video(kind: str, d0: str, d1: str) -> None:
     T.send_tiktok_pack(kind, rows, cover, lbl, start, mp)
 
 
+def day(item: dict) -> None:
+    """4.12.2026: прев'ю ЗАВТРАШНЬОГО добового допису (текст + мапа + сторіз) у гілку «DeepState».
+    Рахує так само, як справжній запуск о 8:00 (порівнює з сьогоднішнім ранковим знімком), але:
+    • нічого не публікує в канали й соцмережі (DRY_RUN);
+    • зберігає ЛИШЕ файл змін доби на машині GitHub – без нього назви й мапа бралися б із сьогоднішнього
+      ранку (так помилився тест через daily.yml 4.12); у репозиторій нічого не комітиться."""
+    os.environ.pop("TIKTOK_PREVIEW", None)
+    when = item.get("now") or f"{(date.today() + timedelta(days=1)).isoformat()}T08:00:00+02:00"
+    os.environ["NOW"] = when
+    chat = os.getenv("TELEGRAM_ALERT_CHAT_ID", "")
+
+    def save_changes_only(path, obj):
+        path = Path(path)
+        if path.parent == T.CHANGES_DIR:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+
+    real_publish = T.publish
+
+    def to_tests(text, image=T.COVER_IMAGE, silent=True, extra_images=None, chat_id=None, thread_id=None):
+        T.DRY_RUN = False
+        try:
+            real_publish(text, image, True, extra_images, chat, T.THREAD_TESTS)
+        finally:
+            T.DRY_RUN = True
+
+    def held(what, text, image, problems, extra_images=None):
+        say("⚠️ Справжній запуск ПРИТРИМАВ би цей допис (текст ≠ мапа):\n• " + "\n• ".join(problems))
+        to_tests(text, image, extra_images=extra_images)
+
+    T.save_json = save_changes_only
+    T.publish = to_tests
+    T.hold_for_review = held
+    say(f"🧪 Добовий допис, як вийде {when[8:10]}.{when[5:7]} о 8:00 (якщо до ранку мапа не зміниться):")
+    T.main()
+    story = T.DATA / "story.jpg"
+    if story.exists():
+        with story.open("rb") as fh:
+            T.tg("sendPhoto", os.getenv("TELEGRAM_BOT_TOKEN", ""),
+                 {"chat_id": chat, "message_thread_id": T.THREAD_TESTS, "caption": "🧪 Сторіз (прев'ю)"}, {"photo": fh})
+
+
 def main() -> None:
     req = json.loads((Path(__file__).parent / "request.json").read_text())
     if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
@@ -53,6 +95,9 @@ def main() -> None:
         d1 = item.get("to") or today
         d0 = item.get("from") or (date.fromisoformat(d1) - timedelta(days=7 if kind == "week" else 30)).isoformat()
         try:
+            if kind == "day":
+                day(item)
+                continue
             say(f"🧪 {'Тижневе' if kind == 'week' else 'Місячне'} відео: {d0} – {d1}")
             video(kind, d0, d1)
         except Exception as e:  # noqa: BLE001
