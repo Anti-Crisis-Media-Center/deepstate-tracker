@@ -56,7 +56,7 @@ jobs:
           MODE=poll; DATE=""; FORCE=0
           case "${{ github.event_name }}" in
             workflow_dispatch)
-              MODE="${{ inputs.mode }}"; DATE="${{ inputs.date }}"; FORCE="${{ inputs.force && '1' || '0' }}" ;;
+              MODE="${{ inputs.mode }}"; DATE="${{ inputs.date }}"; FORCE="${{ (inputs.force == true || inputs.force == 'true') && '1' || '0' }}" ;;   # 4.12: cron-job.org передає "false" рядком – force лише явний
             push)
               MODE=$(python -c "import json;print(json.load(open('kartky/run_request.json')).get('mode','preview'))")
               DATE=$(python -c "import json;print(json.load(open('kartky/run_request.json')).get('date',''))")
