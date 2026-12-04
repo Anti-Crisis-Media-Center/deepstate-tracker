@@ -2386,6 +2386,47 @@ def geom_to_json(g):
 GREY_DIR = DATA / "grey"
 
 
+def grey_change(prev_u, cur_u, places: list, name_ua: str, title: str = "") -> dict:
+    """Зміна сірої зони (району проникнення) за добу в одній області – окремою функцією для автотестів (4.12.2026)."""
+    added = drop_slivers(cur_u if prev_u is None else clean_polygonal(cur_u.difference(prev_u))) if cur_u else []
+    try:   # 4.12.2026: зниклі сірі ділянки – для звірки з повідомленнями («зачистка поблизу…»)
+        gone = drop_slivers(clean_polygonal(prev_u.difference(cur_u)) if cur_u else prev_u) if prev_u else []
+    except Exception:  # noqa: BLE001
+        gone = []
+    g = {
+        "added_polys": added, "gone_polys": gone,
+        "net_km2": round(area_km2(cur_u) - area_km2(prev_u), 2),
+        "added_km2": round(sum(area_km2(p) for p in added), 2),
+        "places": nearest_places(added, places, name_ua),
+        "cities": cities_near(added, places, name_ua),
+    }
+    # 29.11.2026: окремі нові сірі ділянки («з'явився новий») і прилеглі до наявної зони («розширився»)
+    if prev_u is not None and added:
+        sep = [p for p in added if p.distance(prev_u) > 1e-5]   # ~1 м у градусах
+        adj = [p for p in added if p.distance(prev_u) <= 1e-5]
+        g["cities_new"] = cities_near(sep, places, name_ua) if sep else []
+        g["cities_ext"] = cities_near(adj, places, name_ua) if adj else []
+    # 4.12.2026 (рішення Юлі): біля міста сірої зони зникло більше, ніж додалося, – це «зменшився»,
+    # а не «розширився» (4.12 біля Добропілля −26,55 / +0,62 км² після «зачистки», бот написав «розширився»)
+    try:
+        bal: dict[str, float] = {}
+        for sign, polys in ((1, added), (-1, g["gone_polys"])):
+            for poly in polys:
+                for c in cities_near([poly], places, name_ua):
+                    bal[c] = bal.get(c, 0.0) + sign * area_km2(poly)
+        shrunk = [(c, -v) for c, v in sorted(bal.items(), key=lambda kv: kv[1]) if v <= -0.5]
+        if shrunk:
+            gone_names = {c for c, _ in shrunk}
+            g["cities_shrunk"] = shrunk
+            for f in ("cities", "cities_new", "cities_ext"):
+                if g.get(f) is not None:
+                    g[f] = [c for c in g[f] if c not in gone_names]
+            log(f"{title}: район проникнення зменшився біля " + ", ".join(f"{c} (−{v:.2f} км²)" for c, v in shrunk))
+    except Exception as e:  # noqa: BLE001
+        log(f"Сіра зона: не вдалося порахувати зменшення біля міст – {e}")
+    return g
+
+
 def save_grey_snapshot(day: str, unknown: dict) -> None:
     """Щоденний знімок сірої зони (район проникнення) по двох областях, ~25 КБ на день.
     Окуповане на будь-яку дату ми й так точно відновлюємо зі змін, а сіру зону – ні, тому зберігаємо її.
@@ -3040,43 +3081,7 @@ def main() -> int:
     if "unknown" in base_state:
         for key, cfg in OBLASTS.items():
             prev_u = geom_from_json(base_state["unknown"].get(key))
-            cur_u = unknown[key]
-            added = drop_slivers(cur_u if prev_u is None else clean_polygonal(cur_u.difference(prev_u))) if cur_u else []
-            try:   # 4.12.2026: зниклі сірі ділянки – для звірки з повідомленнями («зачистка поблизу…»)
-                gone = drop_slivers(clean_polygonal(prev_u.difference(cur_u)) if cur_u else prev_u) if prev_u else []
-            except Exception:  # noqa: BLE001
-                gone = []
-            grey[key] = {
-                "added_polys": added, "gone_polys": gone,
-                "net_km2": round(area_km2(cur_u) - area_km2(prev_u), 2),
-                "added_km2": round(sum(area_km2(p) for p in added), 2),
-                "places": nearest_places(added, places, cfg["name_ua"]),
-                "cities": cities_near(added, places, cfg["name_ua"]),
-            }
-            # 29.11.2026: окремі нові сірі ділянки («з'явився новий») і прилеглі до наявної зони («розширився»)
-            if prev_u is not None and added:
-                sep = [p for p in added if p.distance(prev_u) > 1e-5]   # ~1 м у градусах
-                adj = [p for p in added if p.distance(prev_u) <= 1e-5]
-                grey[key]["cities_new"] = cities_near(sep, places, cfg["name_ua"]) if sep else []
-                grey[key]["cities_ext"] = cities_near(adj, places, cfg["name_ua"]) if adj else []
-            # 4.12.2026 (рішення Юлі): біля міста сірої зони зникло більше, ніж додалося, – це «зменшився»,
-            # а не «розширився» (4.12 біля Добропілля −26,55 / +0,62 км² після «зачистки», бот написав «розширився»)
-            try:
-                bal: dict[str, float] = {}
-                for sign, polys in ((1, added), (-1, grey[key]["gone_polys"])):
-                    for poly in polys:
-                        for c in cities_near([poly], places, cfg["name_ua"]):
-                            bal[c] = bal.get(c, 0.0) + sign * area_km2(poly)
-                shrunk = [(c, -v) for c, v in sorted(bal.items(), key=lambda kv: kv[1]) if v <= -0.5]
-                if shrunk:
-                    gone_names = {c for c, _ in shrunk}
-                    grey[key]["cities_shrunk"] = shrunk
-                    for f in ("cities", "cities_new", "cities_ext"):
-                        if grey[key].get(f) is not None:
-                            grey[key][f] = [c for c in grey[key][f] if c not in gone_names]
-                    log(f"{cfg['title']}: район проникнення зменшився біля " + ", ".join(f"{c} (−{v:.2f} км²)" for c, v in shrunk))
-            except Exception as e:  # noqa: BLE001
-                log(f"Сіра зона: не вдалося порахувати зменшення біля міст – {e}")
+            grey[key] = grey_change(prev_u, unknown[key], places, cfg["name_ua"], cfg["title"])
             log(f"{cfg['title']}: сіра зона {grey[key]['net_km2']:+} км² (нових ділянок {grey[key]['added_km2']} км²)")
     else:
         log("У попередньому знімку немає сірої зони – її зміну покажемо з наступного дня.")
