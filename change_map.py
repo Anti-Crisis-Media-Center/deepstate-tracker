@@ -850,9 +850,9 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     elif vh:   # цифри – великі й жирні, решта – звичайним шрифтом, по одній базовій лінії
         import re as _re2
         # 27.11.2026 (Юля): «окупованими» / «деокупованими» – жирним (білим), щоб дрібний рядок читався
-        toks = [t for t in _re2.split(r"(\d[\d,.]* км²|(?:де)?окупованими)", subtitle) if t]
+        toks = [t for t in _re2.split(r"(\d[\d,.]* км²|(?:де)?окупованими|^Без змін$)", subtitle) if t]
         nb, rs = vnum, 38
-        _ft = lambda t, nb_, rs_: (_font("800", nb_) if t[0].isdigit() else
+        _ft = lambda t, nb_, rs_: (_font("800", nb_) if (t[0].isdigit() or t == "Без змін") else
                                    _font("800", rs_) if t.endswith("окупованими") else _font("500", rs_))
         while nb > 40 and sum(d.textlength(t, font=_ft(t, nb, rs)) for t in toks) > hw:
             nb, rs = nb - 4, max(28, rs - 2)

@@ -1932,14 +1932,24 @@ def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
         dn = next(shape(f["geometry"]) for f in obl["features"] if f["properties"]["adm1_pcode"] == "UA14")
         sub = f"Без змін за добу, {fmt_date(day)}"
         intro = "Донеччина й Луганщина на мапі DeepState"
-        change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), "", sub, height=1350,
-                          frame_override=dn, vhead=True, intro=intro)
+        dl = f"за добу, {fmt_date(day)}"
+        change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), "", "Без змін", height=1350,
+                          frame_override=dn, vhead=True, intro=intro, vnum=56, date_line=dl)
         change_map.render([], DATA / out_name.replace(".jpg", "_story.jpg"), "", "Без змін", height=1450,
-                          frame_override=dn, vhead=True, intro=intro, vnum=84, date_line=f"за добу, {fmt_date(day)}")
-        return change_map.render([], DATA / out_name, "", sub, frame_override=dn, vhead=True, intro=intro)
+                          frame_override=dn, vhead=True, intro=intro, vnum=72, date_line=dl)
+        return change_map.render([], DATA / out_name, "", "Без змін", frame_override=dn, vhead=True, intro=intro,
+                                 vnum=56, date_line=dl)
     except Exception as e:  # noqa: BLE001
         log(f"Мапа тихого дня: не вдалося – {e}")
         return None
+
+
+def split_period(sub: str) -> tuple[str, str | None]:
+    """Хвиля 2 (Юля 5.12): період – окремим рядком над цифрою на всіх картках.
+    «119,52 км² позначено деокупованими за добу, 5 грудня 2026» → («119,52 км² позначено деокупованими»,
+    «за добу, 5 грудня 2026»); так само «за тиждень, 23–30 листопада 2026» і «за листопад 2026»."""
+    m = re.search(r"\s+(за (?:добу|тиждень)(?:,.*)?|за [а-яіїєґ]+ 20\d\d)$", sub)
+    return (sub[:m.start()].rstrip(), m.group(1)) if m else (sub, None)
 
 
 def pic_title(title: str, pn, dates: list[str]) -> str:
@@ -2973,7 +2983,9 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         vkw = {}
         if WAVE2:   # хвиля 2 (погоджено 1.12): «Поблизу: 3 назви та ще N на мапі», шапка як у відео
             title = pic_title(title, pn, dates)
-            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True}
+            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True,
+                   "vnum": 56}
+            sub, vkw["date_line"] = split_period(sub)
         try:   # 4:5 – для Threads, Instagram і жовтої FB
             change_map.render(files, DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, oblast_key=key,
                               height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, **vkw)
@@ -2982,11 +2994,9 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             log(f"Мапа 4:5: {e}")
         if WAVE2 and kind == "day":   # сторіз (Юля 5.12): дата окремим рядком над цифрою, цифра більша; картка вища
             try:
-                m_ = re.search(r"(за добу,\s*\d{1,2} \S+ 20\d\d)$", sub)
-                change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title,
-                                  sub[:m_.start()].rstrip() if m_ else sub, oblast_key=key, height=1450,
-                                  must_label=pn, blue_label=blue_nm, red_label=red_nm, **vkw, vnum=84,
-                                  date_line=m_.group(1) if m_ else None)
+                change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub, oblast_key=key,
+                                  height=1450, must_label=pn, blue_label=blue_nm, red_label=red_nm,
+                                  **{**vkw, "vnum": 72})
             except Exception as e:  # noqa: BLE001
                 log(f"Мапа для сторіз: {e}")
         out = change_map.render(files, DATA / out_name, title, sub, oblast_key=key, must_label=pn,
