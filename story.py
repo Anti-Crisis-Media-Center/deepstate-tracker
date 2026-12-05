@@ -46,6 +46,28 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
     return lines
 
 
+def render_story_map(map_img: Path, date_label: str, out: Path,
+                     footer: str = "Нові зміни на мапі DeepState", handle: str = "щоранку о 8:00") -> Path:
+    """Хвиля 2 (погоджено 28.11): сторіз з мапою. Зверху – дата жовтим, далі мапа 4:5 (у її шапці – цифра
+    й назви), унизу – заклик. Джерело вже є на мапі, тож окремого рядка «За даними…» немає."""
+    BG = (13, 19, 38)
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    d.text((MARGIN, SAFE_TOP + 10), date_label, font=_font("800", 62), fill=YELLOW)
+    mp = Image.open(map_img).convert("RGB")
+    mw = 1000
+    mp = mp.resize((mw, round(mp.height * mw / mp.width)), Image.LANCZOS)
+    my = SAFE_TOP + 100
+    img.paste(mp, ((W - mw) // 2, my))
+    fy = my + mp.height + 40
+    d.line([(MARGIN, fy - 14), (W - MARGIN, fy - 14)], fill=(60, 74, 110), width=3)
+    d.text((MARGIN, fy + 4), footer, font=_font("500", 40), fill=WHITE)
+    d.text((MARGIN, fy + 58), handle, font=_font("800", 56), fill=YELLOW)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out, "JPEG", quality=92)
+    return out
+
+
 def render_story(cover: Path, date_label: str, blocks: list[dict], out: Path,
                  footer: str = "Деталі – щоранку о 8:00", handle: str = "Telegram: @acmc_ua") -> Path:
     """Синє тло; обкладинка – прямокутник на тому ж місці й тієї ж ширини, що мапа у відео

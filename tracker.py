@@ -252,7 +252,11 @@ def fmt_km2(x: float) -> str:
 
 
 def fmt_date(d: str) -> str:
-    return datetime.strptime(d, "%Y-%m-%d").strftime("%d.%m.%Y")
+    """Хвиля 2 (5.12.2026): дата словами з роком – «5 грудня 2026» (було «05.12.2026»)."""
+    if not WAVE2:
+        return datetime.strptime(d, "%Y-%m-%d").strftime("%d.%m.%Y")
+    x = datetime.strptime(d, "%Y-%m-%d")
+    return f"{x.day} {MONTHS_GEN[x.month - 1]} {x.year}"
 
 
 def football_fields(km2: float) -> int:
@@ -1410,14 +1414,20 @@ def send_tg_story_image(img: Path) -> None:
         log(f"Картинка для сторіз Telegram: {e}")
 
 
-def make_and_post_story(cover: Path, date_label: str, blocks: list[dict], kind: str = "day") -> None:
+def make_and_post_story(cover: Path, date_label: str, blocks: list[dict], kind: str = "day",
+                        map_img: Path | None = None) -> None:
     fb_ok = FB_STORIES and os.getenv("FACEBOOK_PAGE_TOKEN", "").strip()
-    if not fb_ok and kind == "day":
+    if not fb_ok and kind == "day" and not os.getenv("STORY_PREVIEW"):
         return
     try:
-        from story import render_story
+        from story import render_story, render_story_map
         foot, handle = STORY_FOOTERS.get(kind, STORY_FOOTERS["day"])
-        out = render_story(cover, date_label, blocks, DATA / "story.jpg", footer=foot, handle=handle)
+        if map_img and Path(map_img).exists():   # хвиля 2: щоденна сторіз – з мапою
+            out = render_story_map(Path(map_img), date_label, DATA / "story.jpg", footer=foot, handle=handle)
+        else:
+            out = render_story(cover, date_label, blocks, DATA / "story.jpg", footer=foot, handle=handle)
+        if os.getenv("STORY_PREVIEW"):
+            return
         # 25.11.2026 (Юля): сторіз у Telegram-каналі не публікуємо – картинку в «Рілзи» більше не шлемо
         if kind in ("week", "month") and os.getenv("TG_STORY_IMAGE", "0") == "1":
             send_tg_story_image(out)
@@ -1907,6 +1917,46 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
     except Exception as e:  # noqa: BLE001
         log(f"Назви ділянок: {e}")
         return []
+
+
+WAVE2 = os.getenv("WAVE2", "0") == "1"   # хвиля 2: вмикаємо після погодження Юлею прев'ю (5.12.2026)
+
+
+def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
+    """Хвиля 2 (погоджено 28.11): у день без змін – мапа всієї Донеччини замість чорної обкладинки
+    (макет 24.11.2026). Квадрат – Telegram, 4:5 – Threads і сторіз."""
+    try:
+        import change_map
+        from shapely.geometry import shape
+        obl = json.loads((DATA / "reference" / "oblasts.geojson").read_text())
+        dn = next(shape(f["geometry"]) for f in obl["features"] if f["properties"]["adm1_pcode"] == "UA14")
+        sub = f"Без змін на мапі DeepState за добу, {fmt_date(day)}"
+        title = "Донеччина · Луганщина"
+        change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, height=1350,
+                          frame_override=dn, vhead=True)
+        # для сторіз – без дати (вона вже є над мапою)
+        change_map.render([], DATA / out_name.replace(".jpg", "_story.jpg"), title,
+                          "Без змін на мапі DeepState за добу", height=1350, frame_override=dn, vhead=True)
+        return change_map.render([], DATA / out_name, title, sub, frame_override=dn, vhead=True)
+    except Exception as e:  # noqa: BLE001
+        log(f"Мапа тихого дня: не вдалося – {e}")
+        return None
+
+
+def pic_title(title: str, pn, dates: list[str]) -> str:
+    """Хвиля 2: у шапці мапи-картинки – 3 пункти з найбільшою площею змін (як у відео) і «та ще N на мапі»;
+    на самій мапі підписані всі. Обидва напрямки – хоча б одна блакитна назва серед трьох."""
+    if not pn or not title.startswith("Поблизу: ") or len(pn) <= 3:
+        return title
+    rank = getattr(pn, "by_area", None) or list(pn)
+    rank = [n for n in rank if n in pn] + [n for n in pn if n not in rank]
+    top3 = rank[:3]
+    deocc = list(getattr(pn, "deocc", []) or [])
+    if deocc and getattr(pn, "both", False) and not any(n in deocc for n in top3):
+        top3 = top3[:2] + [n for n in rank if n in deocc][:1]
+    top3 = [n for n in pn if n in top3]          # порядок – як на мапі (зліва направо)
+    rest = len(pn) - len(top3)
+    return "Поблизу: " + " · ".join(top3) + (f" та ще {rest} на мапі" if rest else "")
 
 
 def names_title(names: list[str]) -> str:
@@ -2846,7 +2896,10 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         # підсумки: від стану мапи на початок періоду до стану на кінець – як «15.11–16.11» у добовому
         # заголовку Telegram і «9–16 листопада» на обкладинці (Юля 16.11.2026: на мапі було «10.11–16.11»)
         _start = (datetime.strptime(dates[0], "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-        word += f", {_dd(dates[-1])}" if kind == "day" else f" {_dd(_start)}–{_dd(dates[-1])}"
+        if WAVE2:   # хвиля 2: «за добу, 5 грудня 2026» / «за тиждень, 28 листопада – 5 грудня 2026»
+            word += f", {fmt_date(dates[-1])}" if kind == "day" else f", {_period_label(_start, dates[-1])}"
+        else:
+            word += f", {_dd(dates[-1])}" if kind == "day" else f" {_dd(_start)}–{_dd(dates[-1])}"
         if kind == "month":   # 24.11.2026: «за листопад», а не «за місяць 31.10–30.11»
             # 1.12.2026: останній рядок місяця має дату 1-го наступного місяця (порівняння 30.11→1.12) –
             # місяць беремо з дня перед ним, інакше на мапі було «за грудень» замість «за листопад»
@@ -2918,14 +2971,26 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
                 except Exception as e:  # noqa: BLE001
                     log(f"Вертикальна мапа для відео: {e}")
         flags = []
+        vkw = {}
+        if WAVE2:   # хвиля 2 (погоджено 1.12): «Поблизу: 3 назви та ще N на мапі», шапка як у відео
+            title = pic_title(title, pn, dates)
+            vkw = {"vhead": True}
         try:   # 4:5 – для Threads, Instagram і жовтої FB
             change_map.render(files, DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, oblast_key=key,
-                              height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm)
+                              height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, **vkw)
             flags += [f"4:5: {x}" for x in change_map.LAST_FLAGS]
         except Exception as e:  # noqa: BLE001
             log(f"Мапа 4:5: {e}")
+        if WAVE2 and kind == "day":   # хвиля 2: мапа для сторіз – 4:5, цифра більша (76 px у сторіз)
+            try:
+                # дата вже є над мапою (жовтим) – у шапці мапи її не повторюємо, тож цифра може бути більшою
+                sub_s = re.sub(r",\s*\d{1,2} \S+ 20\d\d$", "", sub)
+                change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub_s, oblast_key=key,
+                                  height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, vhead=True, vnum=92)
+            except Exception as e:  # noqa: BLE001
+                log(f"Мапа для сторіз: {e}")
         out = change_map.render(files, DATA / out_name, title, sub, oblast_key=key, must_label=pn,
-                                blue_label=blue_nm, red_label=red_nm)
+                                blue_label=blue_nm, red_label=red_nm, **vkw)
         flags += list(change_map.LAST_FLAGS)
         if out:
             MAP_FLAGS[out] = flags
@@ -3175,9 +3240,15 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         log(f"Звірка: не вдалося підсумувати – {e}")
 
+    (DATA / "map_day_story.jpg").unlink(missing_ok=True)   # хвиля 2: мапа для сторіз – лише сьогоднішня
     day_map = make_change_map("day", [today], {k: results[k]["newly_km2"] - results[k]["deocc_km2"] for k in OBLASTS},
                               {k: results[k]["newly_places"] + results[k]["deocc_places"] for k in OBLASTS}, "map_day.jpg",
                               totals={k: (results[k]["newly_km2"], results[k]["deocc_km2"]) for k in OBLASTS})
+    # хвиля 2: день зовсім без змін (і сіра зона теж) – мапа Донеччини замість чорної обкладинки
+    fully_quiet = (all(not results[k]["newly_km2"] and not results[k]["deocc_km2"] and not results[k]["grey_km2"]
+                       for k in OBLASTS) and not any((grey.get(k) or {}).get("cities") for k in OBLASTS))
+    if WAVE2 and fully_quiet and not day_map:
+        day_map = quiet_day_map(today)
     # без звуку (рішення Юлі 12.11: звук лише в «Хвилини мовчання» о 9:00). Картинка (рішення 14.11.2026): у день змін –
     # мапа (як у Threads, сторіз і FB), у тихий день – фірмова обкладинка
     problems = map_problems(day_map) if os.getenv("MAP_CHECK", "1") == "1" else []
@@ -3217,7 +3288,8 @@ def main() -> int:
              and not any((grey.get(k) or {}).get("cities") for k in OBLASTS))
     if quiet:  # день без змін: Facebook і Instagram пропускаємо; Threads – щодня (рішення Юлі 9.11)
         log("Змін немає – дописи у Facebook і Instagram пропускаємо; у Threads – обкладинка.")
-        step("Threads", lambda: threads_api.post(fb_text, COVER_IMAGE, log, alert, DRY_RUN))
+        step("Threads", lambda: threads_api.post(fb_text, COVER_IMAGE, log, alert, DRY_RUN,
+                                                 image_url=threads_url_for(day_map) if (WAVE2 and day_map) else None))
     else:
         if FB_DAILY_POSTS:   # щоденні дописи в стрічку білої сторінки вимкнено (рішення Юлі 9.11)
             step("Facebook", lambda: send_fb_teaser(fb_text, day_map or COVER_IMAGE))
@@ -3244,8 +3316,11 @@ def main() -> int:
                                               fb_text + "\n\n" + _tiktok_tags(day_places, lug, text=fb_text),
                                               COVER_IMAGE, log, alert, DRY_RUN,
                                               extra_images=[ig_version(day_map)] if day_map else None))
+    story_map = None
+    if WAVE2 and day_map:   # хвиля 2: сторіз з мапою (у тихий день – мапа Донеччини)
+        story_map = next((p_ for p_ in (DATA / "map_day_story.jpg", DATA / "map_day_45.jpg") if p_.exists()), None)
     step("Сторіз", lambda: make_and_post_story(COVER_IMAGE, _date_label(now.date()), story_blocks_daily(results,
-                                                     {k: place_names([today], k) for k in OBLASTS})))
+                                                     {k: place_names([today], k) for k in OBLASTS}), map_img=story_map))
     if now.date().weekday() == WEEKLY_WEEKDAY and not DRY_RUN:
         step("Маркер Threads", lambda: threads_api.refresh_token(log, alert))
 

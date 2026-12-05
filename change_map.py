@@ -247,7 +247,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
            hide_step: bool = False, backdrop: Path | None = None, date_marks: list | None = None,
            frame_override=None, head_color=None, inset: bool | None = None,
            must_label: list | None = None, blue_label: list | None = None,
-           red_label: list | None = None) -> Path | None:
+           red_label: list | None = None, vhead: bool = False, vnum: int = 64) -> Path | None:
     """upto – для кадрів відео: показати стан після перших upto днів зі змінами, причому зміни днів
     since..upto (поточний крок) – їхнім кольором (червоним чи блакитним), навіть якщо потім їх знімуть.
     upto=None – підсумок періоду: червоне, блакитне й контур ділянок «позначили й зняли».
@@ -256,6 +256,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     H = height or size
     vertical = H >= 1600          # TikTok/Shorts 9:16
     portrait = H != size and not vertical   # 4:5 (1080×1350) – Threads/Instagram: як квадрат, лише вища мапа
+    # хвиля 2 (5.12.2026): шапка мапи-картинки в стилі відео – спершу цифра, потім «Поблизу: назви» (білі)
+    vh = vertical or vhead
     steps = _load_steps(change_files, oblast_key) if change_files else []
     if not steps and frame_override is None:
         return None
@@ -296,7 +298,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     # 24.11.2026 (Юля): жовті назви – трохи менші, щоб не «набрасувалися» (було 66/56)
     # 1.12.2026 (Юля): на картинках багато назв (місячний – 7) займали три рядки по 48 px – «огромні».
     # Тепер на картинках мінімум 30 px: такі назви стають у два рядки дрібніше; 1–4 назви – як було
-    t_lines, t_size = _wrap_title(_md, title, _tw, 44 if vertical else 48, 32 if vertical else 30, one_min=32 if vertical else 40)
+    t_lines, t_size = _wrap_title(_md, title, _tw, 44 if vh else 48, 32 if vh else 30, one_min=32 if vh else 40)
 
     # кадр: нова ділянка + ~18 км навколо, з урахуванням широти
     frame = frame_override if frame_override is not None else new
@@ -325,6 +327,15 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         top, bottom = max(640, v_names_y + len(t_lines) * (t_size + 10) + 20), 480
         mw = size - 40 - 170   # YouTube: кнопки ширші за TikTok (~170 px), Reels і TikTok – ~145
         mh = H - top - bottom
+    elif vhead:
+        # хвиля 2: як у відео, але без полів під інтерфейс – цифра зверху, під нею назви, далі мапа
+        v_sub_y = 34
+        v_names_y = v_sub_y + vnum + 34
+        if _two_rows(subtitle):
+            v_names_y += vnum + 10
+        top = v_names_y + (len(t_lines) * (t_size + 10) if title else 0) + 34
+        bottom = 125
+        mw, mh = size - 80, H - top - bottom
     else:
         # 4:5 і квадрат: мапа на всю ширину (1000 px), висота – усе, що лишається під заголовком і над легендою
         top, bottom = 215 + 50 * extra_lines, 125
@@ -740,10 +751,10 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         ty0 -= 62 * (len(lines) - 2)
     # Заголовок, підзаголовок, легенда й підпис – рівно по лівому й правому краю мапи (рішення 11.11)
     for li, ln in enumerate(lines):
-        yy = (v_names_y + li * (tsz + 10)) if vertical else ty0 + 58 - tsz + li * (tsz + 10)
+        yy = (v_names_y + li * (tsz + 10)) if vh else ty0 + 58 - tsz + li * (tsz + 10)
         xx = ox
         two_way = bool(blue_label) or bool(red_label)   # обидва напрямки: кольорові лише назви, решта – біла
-        name_col = head_color or (V_NAMES_COLOR if vertical else NEW)
+        name_col = head_color or (V_NAMES_COLOR if vh else NEW)
         if li == 0 and ln.startswith("Поблизу: "):   # «Поблизу:» – нежирним, назви – жирним
             d.text((xx, yy), "Поблизу: ", font=_font("500", tsz),
                    fill=WHITE if two_way else (MUTED if name_col == WHITE else name_col))
@@ -754,11 +765,18 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             if ni:
                 d.text((xx, yy), " · ", font=_font("800", tsz), fill=WHITE if two_way else (MUTED if name_col == WHITE else name_col))
                 xx += d.textlength(" · ", font=_font("800", tsz))
+            tail = ""
+            if " та ще " in nm_:   # хвиля 2: «… та ще N на мапі» – звичайним шрифтом, приглушено
+                nm_, tail = nm_.split(" та ще ", 1)
+                tail = " та ще " + tail
             d.text((xx, yy), nm_, font=_font("800", tsz), fill=DEOCC if nm_ in blue_set else TITLE_RED if nm_ in red_set else name_col)
             xx += d.textlength(nm_, font=_font("800", tsz))
+            if tail:
+                d.text((xx, yy), tail, font=_font("500", tsz), fill=MUTED)
+                xx += d.textlength(tail, font=_font("500", tsz))
     if len(lines) > 1:
         ty0 += (62 if vertical else 50) * (len(lines) - 1)   # підзаголовок – нижче, над мапою
-    hw = size - 80 if vertical else mw   # у відео шапка – на всю ширину (кнопки нижче)
+    hw = size - 80 if vh else mw   # у відео шапка – на всю ширину (кнопки нижче)
     subtitle_full = subtitle
     ssz = 40
     while ssz > 30 and d.textlength(subtitle, font=_font("500", ssz)) > hw:
@@ -769,14 +787,14 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         subtitle = _re.sub(r" за (добу|тиждень|місяць)(?=(,? [\d.–]+)?$)", "", subtitle).replace(" – ", " ")
         while ssz > 26 and d.textlength(subtitle, font=_font("500", ssz)) > hw:
             ssz -= 2
-    if not vertical and d.textlength(subtitle, font=_font("500", ssz)) > hw and subtitle.startswith("позначено "):
+    if not vh and d.textlength(subtitle, font=_font("500", ssz)) > hw and subtitle.startswith("позначено "):
         # 1.12.2026: місячний з окупацією й деокупацією («… за листопад 2026») вилазив за край –
         # прибираємо «позначено» на початку, місяць лишаємо
         subtitle = subtitle[len("позначено "):]
         ssz = 30
         while ssz > 26 and d.textlength(subtitle, font=_font("500", ssz)) > hw:
             ssz -= 2
-    if vertical and _two_rows(subtitle):
+    if vh and _two_rows(subtitle):
         # 27.11.2026 (Юля): «каша» з двох цифр в одному рядку – тепер два однакові рядки, вирівняні ліворуч:
         # «35,95 км² позначено окупованими за тиждень 16–23.11» / «1,66 км² – деокупованими»; цифри білі
         import re as _re3
@@ -789,20 +807,20 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                   (f" {word}".rstrip(), "r", WHITE)],
                  [(nums[1], "n", WHITE), (" позначено ", "r", WHITE), ("деокупованими", "b", WHITE),
                   (f" {word}".rstrip(), "r", WHITE)]]
-        nb, rs = 64, 38
+        nb, rs = vnum, 38
         _fw = lambda k_, nb_, rs_: _font("800", nb_) if k_ == "n" else _font("800" if k_ == "b" else "500", rs_)
         while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:
             nb, rs = nb - 4, max(28, rs - 2)
         for ri, r_ in enumerate(rows_):
-            yb, xx = v_sub_y + 64 + ri * 74, ox
+            yb, xx = v_sub_y + vnum + ri * (vnum + 10), ox
             for t_, k_, col_ in r_:
                 d.text((xx, yb), t_, font=_fw(k_, nb, rs), fill=col_, anchor="ls")
                 xx += d.textlength(t_, font=_fw(k_, nb, rs))
-    elif vertical:   # цифри – великі й жирні, решта – звичайним шрифтом, по одній базовій лінії
+    elif vh:   # цифри – великі й жирні, решта – звичайним шрифтом, по одній базовій лінії
         import re as _re2
         # 27.11.2026 (Юля): «окупованими» / «деокупованими» – жирним (білим), щоб дрібний рядок читався
         toks = [t for t in _re2.split(r"(\d[\d,.]* км²|(?:де)?окупованими)", subtitle) if t]
-        nb, rs = 64, 38
+        nb, rs = vnum, 38
         _ft = lambda t, nb_, rs_: (_font("800", nb_) if t[0].isdigit() else
                                    _font("800", rs_) if t.endswith("окупованими") else _font("500", rs_))
         while nb > 40 and sum(d.textlength(t, font=_ft(t, nb, rs)) for t in toks) > hw:
@@ -810,7 +828,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         xx = ox
         for t in toks:
             f_ = _ft(t, nb, rs)
-            d.text((xx, v_sub_y + 64), t, font=f_, fill=WHITE, anchor="ls")
+            d.text((xx, v_sub_y + vnum), t, font=f_, fill=WHITE, anchor="ls")
             xx += d.textlength(t, font=f_)
     else:
         d.text((ox, ty0 + 85), subtitle, font=_font("500", ssz), fill=WHITE)

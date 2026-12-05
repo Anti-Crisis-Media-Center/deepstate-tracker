@@ -84,6 +84,65 @@ def day(item: dict) -> None:
                  {"chat_id": chat, "message_thread_id": T.THREAD_TESTS, "caption": "🧪 Сторіз (прев'ю)"}, {"photo": fh})
 
 
+def _photo(path, caption: str) -> None:
+    token, chat = os.getenv("TELEGRAM_BOT_TOKEN", ""), os.getenv("TELEGRAM_ALERT_CHAT_ID", "")
+    if not (token and chat and Path(path).exists()):
+        print("PHOTO", path, caption[:80])
+        return
+    with open(path, "rb") as fh:
+        T.tg("sendPhoto", token, {"chat_id": chat, "message_thread_id": T.THREAD_TESTS,
+                                  "caption": caption[:1024]}, {"photo": fh})
+
+
+def _results(d: str) -> dict:
+    row = next(r for r in T.read_history() if r["date"] == d)
+    f = lambda k, c: float(row.get(f"{k}_{c}") or 0)  # noqa: E731
+    pl = lambda k, c: [p for p in (row.get(f"{k}_{c}") or "").split("; ") if p]  # noqa: E731
+    return {k: {"newly_km2": f(k, "newly_occupied_km2"), "deocc_km2": f(k, "deoccupied_km2"),
+                "grey_km2": f(k, "to_grey_km2"), "newly_places": pl(k, "newly_places"),
+                "deocc_places": pl(k, "deoccupied_places"), "grey_places": pl(k, "to_grey_places")}
+            for k in T.OBLASTS}
+
+
+def pics(item: dict) -> None:
+    """Хвиля 2 (5.12.2026): мапи-картинки, сторіз і мапа тихого дня – на справжніх днях з історії.
+    Нічого не публікує: лише картинки й тексти в гілку «DeepState»."""
+    T.WAVE2 = True
+    os.environ["NO_VIDEO_FRAMES"] = "1"
+    os.environ["STORY_PREVIEW"] = "1"
+    for d in item.get("dates", []):
+        res = _results(d)
+        names = {k: T.place_names([d], k) for k in T.OBLASTS if res[k]["newly_km2"] or res[k]["deocc_km2"]}
+        (T.DATA / "map_day_story.jpg").unlink(missing_ok=True)
+        mp = T.make_change_map("day", [d], {k: res[k]["newly_km2"] - res[k]["deocc_km2"] for k in T.OBLASTS},
+                               {k: res[k]["newly_places"] + res[k]["deocc_places"] for k in T.OBLASTS}, "map_day.jpg",
+                               totals={k: (res[k]["newly_km2"], res[k]["deocc_km2"]) for k in T.OBLASTS})
+        quiet = not mp
+        if quiet:
+            mp = T.quiet_day_map(d)
+        label = T.fmt_date(d)
+        say(f"🧪 {label}{' – тихий день (мапа замість чорної обкладинки)' if quiet else ''}")
+        if not mp:
+            say("⚠️ мапу не вдалося намалювати")
+            continue
+        _photo(mp, "Telegram (квадрат). Текст допису – як зараз, лише дата словами: "
+                   f"«DeepState: зміни за добу, {label}»")
+        _photo(mp.with_name(mp.stem + "_45.jpg"),
+               "Threads / жовта FB (4:5):\n\n" + T.build_fb_teaser(label, res, names, T.SUB_CTA))
+        sm = next((x for x in (T.DATA / "map_day_story.jpg", T.DATA / "map_day_45.jpg") if x.exists()), None)
+        T.make_and_post_story(T.COVER_IMAGE, T._date_label(date.fromisoformat(d)), [], map_img=sm)
+        _photo(T.DATA / "story.jpg", f"Сторіз {label} (біла й жовта FB, Instagram)")
+    for kind, d0, d1 in item.get("periods", []):
+        rows = [x for x in T.read_history() if d0 < x["date"] <= d1]
+        nets = {k: T._net_period(rows, k) for k in T.OBLASTS}
+        rp = {k: [p for x in rows for p in (x.get(f"{k}_newly_places") or "").split("; ") if p] for k in T.OBLASTS}
+        main_k = max(T.OBLASTS, key=lambda k: abs(nets.get(k) or 0))
+        mp = T.make_change_map(kind, [x["date"] for x in rows], nets, rp, f"map_{kind}.jpg", T._change_areas(rows, main_k))
+        if mp:
+            _photo(mp.with_name(mp.stem + "_45.jpg"),
+                   f"{'Тижнева' if kind == 'week' else 'Місячна'} мапа-картинка (4:5), нова шапка")
+
+
 def main() -> None:
     req = json.loads((Path(__file__).parent / "request.json").read_text())
     if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
@@ -97,6 +156,9 @@ def main() -> None:
         try:
             if kind == "day":
                 day(item)
+                continue
+            if kind == "pics":
+                pics(item)
                 continue
             say(f"🧪 {'Тижневе' if kind == 'week' else 'Місячне'} відео: {d0} – {d1}")
             video(kind, d0, d1)
