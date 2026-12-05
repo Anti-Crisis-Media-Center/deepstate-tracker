@@ -247,7 +247,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
            hide_step: bool = False, backdrop: Path | None = None, date_marks: list | None = None,
            frame_override=None, head_color=None, inset: bool | None = None,
            must_label: list | None = None, blue_label: list | None = None,
-           red_label: list | None = None, vhead: bool = False, vnum: int = 64) -> Path | None:
+           red_label: list | None = None, vhead: bool = False, vnum: int = 64,
+           intro: str | None = None) -> Path | None:
     """upto – для кадрів відео: показати стан після перших upto днів зі змінами, причому зміни днів
     since..upto (поточний крок) – їхнім кольором (червоним чи блакитним), навіть якщо потім їх знімуть.
     upto=None – підсумок періоду: червоне, блакитне й контур ділянок «позначили й зняли».
@@ -329,7 +330,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         mh = H - top - bottom
     elif vhead:
         # хвиля 2: як у відео, але без полів під інтерфейс – цифра зверху, під нею назви, далі мапа
-        v_sub_y = 34
+        v_sub_y = 34 + (66 if intro else 0)   # «Донеччина на мапі DeepState» – першим рядком, як у відео
         v_names_y = v_sub_y + vnum + 34
         if _two_rows(subtitle):
             v_names_y += vnum + 10
@@ -746,6 +747,11 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     km_px = sc / 111.0
 
     lines, tsz = t_lines, t_size
+    if intro and vhead and not vertical:   # хвиля 2 (Юля 5.12): заголовок, як у відео, – білим жирним
+        isz = 44
+        while isz > 30 and d.textlength(intro, font=_font("800", isz)) > mw:   # довгий заголовок – дрібніше
+            isz -= 2
+        d.text((ox, 34 + (44 - isz)), intro, font=_font("800", isz), fill=WHITE)
     ty0 = top - 200 if vertical else 60   # vertical: 300 – нижче верхніх ~285 px, що їх стрічка ховає
     if vertical and len(lines) > 2:
         ty0 -= 62 * (len(lines) - 2)

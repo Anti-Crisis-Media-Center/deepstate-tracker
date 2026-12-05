@@ -1930,14 +1930,14 @@ def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
         from shapely.geometry import shape
         obl = json.loads((DATA / "reference" / "oblasts.geojson").read_text())
         dn = next(shape(f["geometry"]) for f in obl["features"] if f["properties"]["adm1_pcode"] == "UA14")
-        sub = f"Без змін на мапі DeepState за добу, {fmt_date(day)}"
-        title = "Донеччина · Луганщина"
-        change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, height=1350,
-                          frame_override=dn, vhead=True)
+        sub = f"Без змін за добу, {fmt_date(day)}"
+        intro = "Донеччина й Луганщина на мапі DeepState"
+        change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), "", sub, height=1350,
+                          frame_override=dn, vhead=True, intro=intro)
         # для сторіз – без дати (вона вже є над мапою)
-        change_map.render([], DATA / out_name.replace(".jpg", "_story.jpg"), title,
-                          "Без змін на мапі DeepState за добу", height=1350, frame_override=dn, vhead=True)
-        return change_map.render([], DATA / out_name, title, sub, frame_override=dn, vhead=True)
+        change_map.render([], DATA / out_name.replace(".jpg", "_story.jpg"), "", "Без змін за добу", height=1350,
+                          frame_override=dn, vhead=True, intro=intro)
+        return change_map.render([], DATA / out_name, "", sub, frame_override=dn, vhead=True, intro=intro)
     except Exception as e:  # noqa: BLE001
         log(f"Мапа тихого дня: не вдалося – {e}")
         return None
@@ -2974,7 +2974,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         vkw = {}
         if WAVE2:   # хвиля 2 (погоджено 1.12): «Поблизу: 3 назви та ще N на мапі», шапка як у відео
             title = pic_title(title, pn, dates)
-            vkw = {"vhead": True}
+            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState"}
         try:   # 4:5 – для Threads, Instagram і жовтої FB
             change_map.render(files, DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, oblast_key=key,
                               height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, **vkw)
@@ -2986,7 +2986,8 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
                 # дата вже є над мапою (жовтим) – у шапці мапи її не повторюємо, тож цифра може бути більшою
                 sub_s = re.sub(r",\s*\d{1,2} \S+ 20\d\d$", "", sub)
                 change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub_s, oblast_key=key,
-                                  height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, vhead=True, vnum=92)
+                                  height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, vhead=True, vnum=92,
+                                  intro=f"{OBLASTS[key]['short']} на мапі DeepState")
             except Exception as e:  # noqa: BLE001
                 log(f"Мапа для сторіз: {e}")
         out = change_map.render(files, DATA / out_name, title, sub, oblast_key=key, must_label=pn,

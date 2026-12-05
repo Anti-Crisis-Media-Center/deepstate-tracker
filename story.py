@@ -53,7 +53,8 @@ def render_story_map(map_img: Path, date_label: str, out: Path,
     BG = (13, 19, 38)
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
-    d.text((MARGIN, SAFE_TOP + 10), date_label, font=_font("800", 62), fill=YELLOW)
+    # Юля 5.12: у сторіз з мапою – без жовтого тексту, щоб не відволікав від червоної/блакитної ділянки
+    d.text((MARGIN, SAFE_TOP + 10), date_label, font=_font("800", 62), fill=WHITE)
     mp = Image.open(map_img).convert("RGB")
     mw = 1000
     mp = mp.resize((mw, round(mp.height * mw / mp.width)), Image.LANCZOS)
@@ -62,7 +63,7 @@ def render_story_map(map_img: Path, date_label: str, out: Path,
     fy = my + mp.height + 40
     d.line([(MARGIN, fy - 14), (W - MARGIN, fy - 14)], fill=(60, 74, 110), width=3)
     d.text((MARGIN, fy + 4), footer, font=_font("500", 40), fill=WHITE)
-    d.text((MARGIN, fy + 58), handle, font=_font("800", 56), fill=YELLOW)
+    d.text((MARGIN, fy + 58), handle, font=_font("800", 56), fill=WHITE)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, "JPEG", quality=92)
     return out
