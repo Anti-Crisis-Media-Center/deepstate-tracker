@@ -1934,9 +1934,6 @@ def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
         intro = "Донеччина й Луганщина на мапі DeepState"
         change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), "", sub, height=1350,
                           frame_override=dn, vhead=True, intro=intro)
-        # для сторіз – без дати (вона вже є над мапою)
-        change_map.render([], DATA / out_name.replace(".jpg", "_story.jpg"), "", "Без змін за добу", height=1350,
-                          frame_override=dn, vhead=True, intro=intro)
         return change_map.render([], DATA / out_name, "", sub, frame_override=dn, vhead=True, intro=intro)
     except Exception as e:  # noqa: BLE001
         log(f"Мапа тихого дня: не вдалося – {e}")
@@ -2981,15 +2978,6 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             flags += [f"4:5: {x}" for x in change_map.LAST_FLAGS]
         except Exception as e:  # noqa: BLE001
             log(f"Мапа 4:5: {e}")
-        if WAVE2 and kind == "day":   # хвиля 2: мапа для сторіз – 4:5, цифра більша (76 px у сторіз)
-            try:
-                # дата вже є над мапою (жовтим) – у шапці мапи її не повторюємо, тож цифра може бути більшою
-                sub_s = re.sub(r",\s*\d{1,2} \S+ 20\d\d$", "", sub)
-                change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub_s, oblast_key=key,
-                                  height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, vhead=True, vnum=92,
-                                  intro=f"{OBLASTS[key]['short']} на мапі DeepState", small_inside=True)
-            except Exception as e:  # noqa: BLE001
-                log(f"Мапа для сторіз: {e}")
         out = change_map.render(files, DATA / out_name, title, sub, oblast_key=key, must_label=pn,
                                 blue_label=blue_nm, red_label=red_nm, **vkw)
         flags += list(change_map.LAST_FLAGS)
@@ -3319,7 +3307,7 @@ def main() -> int:
                                               extra_images=[ig_version(day_map)] if day_map else None))
     story_map = None
     if WAVE2 and day_map:   # хвиля 2: сторіз з мапою (у тихий день – мапа Донеччини)
-        story_map = next((p_ for p_ in (DATA / "map_day_story.jpg", DATA / "map_day_45.jpg") if p_.exists()), None)
+        story_map = DATA / "map_day_45.jpg" if (DATA / "map_day_45.jpg").exists() else None   # та сама картка 4:5 (Юля 5.12)
     step("Сторіз", lambda: make_and_post_story(COVER_IMAGE, _date_label(now.date()), story_blocks_daily(results,
                                                      {k: place_names([today], k) for k in OBLASTS}), map_img=story_map))
     if now.date().weekday() == WEEKLY_WEEKDAY and not DRY_RUN:

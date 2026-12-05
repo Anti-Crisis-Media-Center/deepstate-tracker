@@ -53,12 +53,12 @@ def render_story_map(map_img: Path, date_label: str, out: Path,
     BG = (13, 19, 38)
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
-    # Юля 5.12: у сторіз з мапою – без жовтого тексту, щоб не відволікав від червоної/блакитної ділянки
-    d.text((MARGIN, SAFE_TOP + 10), date_label, font=_font("800", 62), fill=WHITE)
+    # Юля 5.12: сторіз – та сама картка, що в Telegram/FB (заголовок «Донеччина на мапі DeepState», цифра,
+    # дата, назви – у тому ж порядку й пропорціях), без окремої великої дати і без жовтого тексту
     mp = Image.open(map_img).convert("RGB")
     mw = 1000
     mp = mp.resize((mw, round(mp.height * mw / mp.width)), Image.LANCZOS)
-    my = SAFE_TOP + 100
+    my = SAFE_TOP + 20
     img.paste(mp, ((W - mw) // 2, my))
     fy = my + mp.height + 40
     d.line([(MARGIN, fy - 14), (W - MARGIN, fy - 14)], fill=(60, 74, 110), width=3)

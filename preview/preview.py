@@ -129,7 +129,7 @@ def pics(item: dict) -> None:
                    f"«DeepState: зміни за добу, {label}»")
         _photo(mp.with_name(mp.stem + "_45.jpg"),
                "Threads / жовта FB (4:5):\n\n" + T.build_fb_teaser(label, res, names, T.SUB_CTA))
-        sm = next((x for x in (T.DATA / "map_day_story.jpg", T.DATA / "map_day_45.jpg") if x.exists()), None)
+        sm = T.DATA / "map_day_45.jpg"
         T.make_and_post_story(T.COVER_IMAGE, T._date_label(date.fromisoformat(d)), [], map_img=sm)
         _photo(T.DATA / "story.jpg", f"Сторіз {label} (біла й жовта FB, Instagram)")
     for kind, d0, d1 in item.get("periods", []):
