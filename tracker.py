@@ -743,6 +743,8 @@ def build_text(period: str, results: dict, grey: dict | None = None, messages: l
         return "\n".join([head, "", "Донеччина й Луганщина: за добу на мапі DeepState без змін.", "", SHORT_NOTE])
     lines = [head, ""]
     for key, cfg in OBLASTS.items():
+        if WAVE2 and len(lines) > 2:   # Юля 5.12: області – окремими абзацами, щоб не зливалися
+            lines.append("")
         r = results[key]
         parts = []
         nm = names.get(key) or []
@@ -1022,6 +1024,8 @@ def build_fb_teaser(day: str, results: dict, names: dict | None = None, cta: str
              or f"{cfg['short']}: без змін." for k, cfg in OBLASTS.items()]
     if all(f.endswith("без змін.") for f in found):   # день без змін – одне речення (рішення Юлі 17.11)
         found = ["Донеччина й Луганщина: за добу на мапі DeepState без змін."]
+    if WAVE2 and len(found) > 1:   # Юля 5.12: області – окремими абзацами, щоб не зливалися
+        found = [x for f_ in found for x in (f_, "")][:-1]
     lines += found
     # 1.12.2026 (Юля): на FB (біла й жовта) «За даними DeepStateMap.» – у кожному дописі, ПЕРЕД закликом, щоб 👇
     # був останнім рядком і показував на коментар. Threads – як було (без рядка джерела, рішення 24.11)
