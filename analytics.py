@@ -595,33 +595,70 @@ def _gain_lines(d: dict) -> list[str]:
     return out
 
 
-def build() -> str:
-    # Період — ковзний: останні DAYS×24 год до моменту запуску. Тому для доби — 9.11 20:24 – 10.11 20:24,
-    # а не «10.11–10.11» (рішення 10.11.2026). Час — київський.
-    from zoneinfo import ZoneInfo
-    kyiv = ZoneInfo("Europe/Kyiv")
-    s_, e_ = SINCE.astimezone(kyiv), NOW.astimezone(kyiv)
-    label = (f"{s_:%d.%m %H:%M} – {e_:%d.%m %H:%M}" if DAYS <= 3 else f"{s_:%d.%m}–{e_:%d.%m}")
-    lines = [f"📊 <b>Аналітика АКМЦ: {label}</b>", ""]
-    tg = telegram()
-    lines += [f"<b>Telegram @acmc_ua</b>", f"Підписники: {fmt(tg)}{telegram_delta(tg)}", ""]
+# Меню «соцмережа → період» (рішення Юлі 3–4.12.2026): ANALYTICS_ONLY – лише один майданчик.
+# Порожньо або «all» – повний звіт, але кожна соцмережа окремим повідомленням.
+PLATFORM_NAMES = {"telegram": "Telegram", "fb_yellow": "Жовта FB", "fb_white": "Біла FB", "instagram": "Instagram",
+                  "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube"}
+ONLY = os.getenv("ANALYTICS_ONLY", "").strip().lower()
+if ONLY not in PLATFORM_NAMES:
+    ONLY = "all"
+REPORT_KEY = str(DAYS) if ONLY == "all" else f"{ONLY}:{DAYS}"   # для «уже готували 10 хв тому» й «хто замовив»
+SPLIT = "\n\u241e\n"   # межа між соцмережами: send() шле кожну окремим повідомленням
+
+
+def _platform_blocks() -> list[tuple[str, callable]]:
+    blocks = [("telegram", lambda: (lambda tg: [f"<b>Telegram @acmc_ua</b>", f"Підписники: {fmt(tg)}{telegram_delta(tg)}", ""])(telegram()))]
     # жовта — основна й більша, тож першою (рішення Юлі 12.11.2026)
     if YELLOW_PAGE_ID:
-        lines += section("Facebook «АКМЦ» (жовта)", facebook(YELLOW_PAGE_ID), "Охоплення сторінки", "fb_yellow")
-    lines += section("Facebook «АКМЦ. У фокусі» (біла)", facebook(), "Охоплення сторінки", "fb_white")
-    lines += section("Instagram acmc.ua", instagram(), "Охоплення", "instagram")
-    lines += section("Threads acmc.ua", threads(), "Перегляди", "threads")
+        blocks.append(("fb_yellow", lambda: section("Facebook «АКМЦ» (жовта)", facebook(YELLOW_PAGE_ID), "Охоплення сторінки", "fb_yellow")))
+    blocks += [("fb_white", lambda: section("Facebook «АКМЦ. У фокусі» (біла)", facebook(), "Охоплення сторінки", "fb_white")),
+               ("instagram", lambda: section("Instagram acmc.ua", instagram(), "Охоплення", "instagram")),
+               ("threads", lambda: section("Threads acmc.ua", threads(), "Перегляди", "threads"))]
     if os.getenv("TIKTOK_REFRESH_TOKEN", "").strip():
-        lines += section("TikTok @acmc.ua", tiktok_api.stats(SINCE, log), "Перегляди нових відео", "tiktok")
-    lines += youtube_api.sections(SINCE, log)
+        blocks.append(("tiktok", lambda: section("TikTok @acmc.ua", tiktok_api.stats(SINCE, log), "Перегляди нових відео", "tiktok")))
+    if os.getenv("YOUTUBE_API_KEY", "").strip():
+        blocks.append(("youtube", lambda: youtube_api.sections(SINCE, log) or ["<b>YouTube</b>: дані недоступні", ""]))
+    return blocks
+
+
+def _footer() -> str:
     per = "останню добу" if DAYS == 1 else f"останні {DAYS} дн."
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
-    lines.append(f"<i>Охоплення — за {per}, {cmp_}. Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, "
-                 f"посилання в коментарі сторінки (одразу чи пізніше за 15 хв), відео, без посилання. Facebook і Instagram — лише за "
-                 f"повні дні (до вчора), бо останню добу вони дораховують із запізненням{"; дописи там – теж за вчора" if DAYS == 1 else ""}. «Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить. Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів майданчика; залученість – реакції, коментарі й поширення на 100 охоплених.</i>")
-    return "\n".join(lines)
+    parts = [f"Охоплення — за {per}, {cmp_}".rstrip(".") + "."]
+    if ONLY in ("all", "fb_yellow", "fb_white"):
+        parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
+                     "(одразу чи пізніше за 15 хв), відео, без посилання.")
+    if ONLY in ("all", "fb_yellow", "fb_white", "instagram"):
+        parts.append("Facebook і Instagram — лише за повні дні (до вчора), бо останню добу вони дораховують із запізненням"
+                     + ("; дописи там – теж за вчора." if DAYS == 1 else "."))
+    if ONLY in ("all", "fb_yellow", "fb_white"):
+        parts.append("«Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.")
+    if ONLY in ("all", "fb_yellow", "fb_white", "instagram", "threads"):
+        parts.append("Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів "
+                     "майданчика; залученість – реакції, коментарі й поширення на 100 охоплених.")
+    if ONLY == "youtube":
+        parts.append("Канали від 1 000 підписників YouTube показує округлено – точна зміна є в YouTube Studio.")
+    return "<i>" + " ".join(parts) + "</i>"
+
+
+def build() -> str:
+    # Період — ковзний: останні DAYS×24 год до моменту запуску. Тому для доби — 9.11 20:24 – 10.11 20:24,
+    # а не «10.11–10.11» (рішення 10.11.2026). Час — київський.
+    kyiv = ZoneInfo("Europe/Kyiv")
+    s_, e_ = SINCE.astimezone(kyiv), NOW.astimezone(kyiv)
+    label = (f"{s_:%d.%m %H:%M} – {e_:%d.%m %H:%M}" if DAYS <= 3 else f"{s_:%d.%m}–{e_:%d.%m}")
+    head = f"📊 <b>Аналітика АКМЦ: {label}</b>" if ONLY == "all" else f"📊 <b>{PLATFORM_NAMES[ONLY]}: {label}</b>"
+    chunks = []
+    for key, make in _platform_blocks():
+        if ONLY in ("all", key):
+            chunks.append("\n".join(make()).strip())
+    if not chunks:   # напр. TikTok без доступу
+        chunks = [f"<b>{PLATFORM_NAMES[ONLY]}</b>: для цього майданчика в бота зараз немає даних"]
+    chunks[0] = head + "\n\n" + chunks[0]
+    chunks[-1] += "\n\n" + _footer()
+    return SPLIT.join(chunks)
 
 
 def send(text: str) -> None:
@@ -636,15 +673,18 @@ def send(text: str) -> None:
         return
     # Telegram приймає до 4096 символів; довгий звіт (30 днів, дві сторінки FB) ділимо на кілька повідомлень
     # по межі розділів (порожній рядок), а не обрізаємо посеред посилання (виправлення 12.11.2026)
-    parts, cur = [], ""
-    for block in text.split("\n\n"):
-        if cur and len(cur) + 2 + len(block) > 3800:
+    # кожна соцмережа – окремим повідомленням (3–4.12.2026), а задовгу ще й ділимо за розмірами
+    parts = []
+    for chunk in text.split(SPLIT):
+        cur = ""
+        for block in chunk.split("\n\n"):
+            if cur and len(cur) + 2 + len(block) > 3800:
+                parts.append(cur)
+                cur = block
+            else:
+                cur = f"{cur}\n\n{block}" if cur else block
+        if cur:
             parts.append(cur)
-            cur = block
-        else:
-            cur = f"{cur}\n\n{block}" if cur else block
-    if cur:
-        parts.append(cur)
     first = None
     for i, part in enumerate(parts):
         r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
@@ -658,13 +698,13 @@ def send(text: str) -> None:
     else:
         log(f"Звіт надіслано ({len(parts)} повід.)." if len(parts) > 1 else "Звіт надіслано.")
     if first:
-        remember_report(DAYS, first)
+        remember_report(REPORT_KEY, first)
 
 
 LAST_FILE = ".analytics_last.json"   # {днів: [час, id повідомлення]}; між запусками — у кеші GitHub Actions
 
 
-def remember_report(days: int, msg_id: int) -> None:
+def remember_report(days, msg_id: int) -> None:
     """Запам'ятати останній звіт (12.11.2026): якщо той самий звіт попросять ще раз протягом 10 хв,
     бот відповість посиланням на готовий (див. ondemand.recent_reports). Збій тут звіт не ламає."""
     import json, time
@@ -695,9 +735,9 @@ if __name__ == "__main__":
     report = build()
     # звіт на вимогу: хто замовив (26.11.2026). ORDERED_BY = «1=Ім'я;7=Ім'я» від ondemand.py
     import html as _html
-    _who = dict(x.split("=", 1) for x in os.getenv("ORDERED_BY", "").split(";") if "=" in x).get(str(DAYS), "").strip()
+    _who = dict(x.split("=", 1) for x in os.getenv("ORDERED_BY", "").split(";") if "=" in x).get(REPORT_KEY, "").strip()
     if _who:
         report += f"\n\n👤 Замовлення: {_html.escape(_who)}"
-    log(report)
+    log(report.replace(SPLIT, "\n\n"))
     if os.getenv("DRY_RUN", "0") != "1":
         send(report)
