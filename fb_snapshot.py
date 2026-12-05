@@ -119,6 +119,11 @@ if __name__ == "__main__":
         raise SystemExit("Немає FACEBOOK_PAGE_TOKEN")
     today = datetime.now(ZoneInfo("Europe/Kyiv")).date()
     snaps = load()
+    # 5.12.2026: запуск подвійний (розклад GitHub + cron-job.org). Перший знімок дня – найближчий до 10:00,
+    # тож пізніший запуск (GitHub буває на години пізніше) його не перезаписує. FORCE=1 – перезаписати.
+    if str(today) in snaps and os.getenv("FORCE", "0") != "1":
+        log(f"Знімок {today} уже є – пропускаю")
+        raise SystemExit(0)
     snap = take(tok)
     for name, posts in snap.items():
         log(f"{name}: дописів {len(posts)}, з охопленням {sum(1 for p in posts.values() if p['reach'] is not None)}")

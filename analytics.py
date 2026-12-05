@@ -678,7 +678,20 @@ def remember_report(days: int, msg_id: int) -> None:
     except Exception as e:  # noqa: BLE001
         log(f"Не вдалося запам'ятати звіт: {e}")
 
+def sent_recently(days: int, hours: int = 12) -> bool:
+    """5.12.2026: тижневий звіт запускається двічі (розклад GitHub + cron-job.org) – другий запуск пропускаємо."""
+    import json, time
+    try:
+        t = json.load(open(LAST_FILE)).get(str(days), [0])[0]
+        return time.time() - t < hours * 3600
+    except Exception:  # noqa: BLE001
+        return False
+
+
 if __name__ == "__main__":
+    if os.getenv("AUTO_RUN", "0") == "1" and sent_recently(DAYS):
+        log("Звіт за цей період уже надіслано протягом 12 год – пропускаю (подвійний автозапуск).")
+        raise SystemExit(0)
     report = build()
     # звіт на вимогу: хто замовив (26.11.2026). ORDERED_BY = «1=Ім'я;7=Ім'я» від ondemand.py
     import html as _html
