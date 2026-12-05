@@ -77,9 +77,17 @@ def section(ref: str, since: datetime, log) -> list[str]:
         return [f"<b>YouTube {html.escape(ref)}</b>: дані недоступні", ""]
     name = ch["snippet"]["title"]
     st = ch.get("statistics", {})
-    lines = [f"<b>YouTube «{html.escape(name)}»</b>",
-             "Підписники: " + ("приховано" if st.get("hiddenSubscriberCount") else _fmt(st.get("subscriberCount")))
-             + ("" if st.get("hiddenSubscriberCount") else _followers_delta(ref, st.get("subscriberCount"), since))]
+    subs = int(st.get("subscriberCount") or 0)
+    if st.get("hiddenSubscriberCount"):
+        subs_line = "Підписники: приховано"
+    elif subs >= 1000:
+        # YouTube API від 1 000 округлює до трьох значущих цифр (14 900), тож «+100» було б
+        # стрибком округлення, а не реальним приростом. Зміну не показуємо; запис у followers іде як раніше.
+        _followers_delta(ref, subs, since)
+        subs_line = f"Підписники: ≈{_fmt(subs)} (YouTube округлює; точна зміна – у YouTube Studio)"
+    else:
+        subs_line = "Підписники: " + _fmt(subs) + _followers_delta(ref, subs, since)
+    lines = [f"<b>YouTube «{html.escape(name)}»</b>", subs_line]
     uploads = ch.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
     vids = _videos(_playlist_ids(uploads)) if uploads else []
     new = [v for v in vids if v["snippet"]["publishedAt"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")]
