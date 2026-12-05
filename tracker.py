@@ -1934,11 +1934,11 @@ def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
         intro = "Донеччина й Луганщина на мапі DeepState"
         dl = f"за добу, {fmt_date(day)}"
         change_map.render([], DATA / out_name.replace(".jpg", "_45.jpg"), "", "Без змін", height=1350,
-                          frame_override=dn, vhead=True, intro=intro, vnum=56, date_line=dl)
+                          frame_override=dn, vhead=True, intro=intro, vnum=48, date_line=dl)
         change_map.render([], DATA / out_name.replace(".jpg", "_story.jpg"), "", "Без змін", height=1450,
-                          frame_override=dn, vhead=True, intro=intro, vnum=72, date_line=dl)
+                          frame_override=dn, vhead=True, intro=intro, vnum=52, date_line=dl)
         return change_map.render([], DATA / out_name, "", "Без змін", frame_override=dn, vhead=True, intro=intro,
-                                 vnum=56, date_line=dl)
+                                 vnum=48, date_line=dl)
     except Exception as e:  # noqa: BLE001
         log(f"Мапа тихого дня: не вдалося – {e}")
         return None
@@ -2984,7 +2984,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         if WAVE2:   # хвиля 2 (погоджено 1.12): «Поблизу: 3 назви та ще N на мапі», шапка як у відео
             title = pic_title(title, pn, dates)
             vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True,
-                   "vnum": 56}
+                   "vnum": 48}   # Юля 5.12: цифра – на рівні з назвами, не більша
             sub, vkw["date_line"] = split_period(sub)
         try:   # 4:5 – для Threads, Instagram і жовтої FB
             change_map.render(files, DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, oblast_key=key,
@@ -2996,7 +2996,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             try:
                 change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub, oblast_key=key,
                                   height=1450, must_label=pn, blue_label=blue_nm, red_label=red_nm,
-                                  **{**vkw, "vnum": 72})
+                                  **{**vkw, "vnum": 52})
             except Exception as e:  # noqa: BLE001
                 log(f"Мапа для сторіз: {e}")
         out = change_map.render(files, DATA / out_name, title, sub, oblast_key=key, must_label=pn,
