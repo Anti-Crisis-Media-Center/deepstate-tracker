@@ -248,7 +248,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
            frame_override=None, head_color=None, inset: bool | None = None,
            must_label: list | None = None, blue_label: list | None = None,
            red_label: list | None = None, vhead: bool = False, vnum: int = 64,
-           intro: str | None = None, small_inside: bool = False) -> Path | None:
+           intro: str | None = None, small_inside: bool = False, date_line: str | None = None) -> Path | None:
     """upto – для кадрів відео: показати стан після перших upto днів зі змінами, причому зміни днів
     since..upto (поточний крок) – їхнім кольором (червоним чи блакитним), навіть якщо потім їх знімуть.
     upto=None – підсумок періоду: червоне, блакитне й контур ділянок «позначили й зняли».
@@ -330,7 +330,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         mh = H - top - bottom
     elif vhead:
         # хвиля 2: як у відео, але без полів під інтерфейс – цифра зверху, під нею назви, далі мапа
-        v_sub_y = 34 + (66 if intro else 0)   # «Донеччина на мапі DeepState» – першим рядком, як у відео
+        v_sub_y = 34 + (66 if intro else 0) + (58 if date_line else 0)   # «Донеччина на мапі DeepState» – першим рядком, як у відео
         v_names_y = v_sub_y + vnum + 34
         if _two_rows(subtitle):
             v_names_y += vnum + 10
@@ -775,6 +775,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         while isz > 30 and d.textlength(intro, font=_font("800", isz)) > mw:   # довгий заголовок – дрібніше
             isz -= 2
         d.text((ox, 34 + (44 - isz)), intro, font=_font("800", isz), fill=WHITE)
+        if date_line:   # сторіз (Юля 5.12): «за добу, 3 грудня 2026» – окремим рядком над цифрою
+            d.text((ox, 34 + 66 + 4), date_line, font=_font("500", 40), fill=WHITE)
     ty0 = top - 200 if vertical else 60   # vertical: 300 – нижче верхніх ~285 px, що їх стрічка ховає
     if vertical and len(lines) > 2:
         ty0 -= 62 * (len(lines) - 2)
