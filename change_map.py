@@ -248,7 +248,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
            frame_override=None, head_color=None, inset: bool | None = None,
            must_label: list | None = None, blue_label: list | None = None,
            red_label: list | None = None, vhead: bool = False, vnum: int = 64,
-           intro: str | None = None) -> Path | None:
+           intro: str | None = None, small_inside: bool = False) -> Path | None:
     """upto – для кадрів відео: показати стан після перших upto днів зі змінами, причому зміни днів
     since..upto (поточний крок) – їхнім кольором (червоним чи блакитним), навіть якщо потім їх знімуть.
     upto=None – підсумок періоду: червоне, блакитне й контур ділянок «позначили й зняли».
@@ -513,6 +513,16 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             seen_m.add(p_[2])
             must_pts.append(p_)
     cities = sorted([p for p in pts if p[0] and p[2] not in set(must)], key=lambda p: -p[1])[:5]
+    # хвиля 2 (Юля 5.12): села ВСЕРЕДИНІ нових ділянок – дрібно, щоб людина знайшла своє; лише ті, що в полігоні
+    small_pts = []
+    if small_inside and steps:
+        inside_g = new.buffer(0.002)
+        seen_s = set(must)
+        for p_ in sorted(pts, key=lambda p: -p[1]):
+            if p_[2] not in seen_s and inside_g.contains(p_[3]):
+                seen_s.add(p_[2])
+                small_pts.append(p_)
+        cities = [c for c in cities if c[2] not in seen_s]
     if not steps:   # день без змін: орієнтири – найбільші міста, а не «найближчі до змін»
         key_c = ["Краматорськ", "Слов'янськ", "Костянтинівка", "Дружківка", "Добропілля", "Лиман", "Покровськ"]
         cities = sorted([p for p in pts if p[2] in key_c], key=lambda p: key_c.index(p[2]))
@@ -573,17 +583,20 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             pass
     hit = lambda bb: (any(not (bb[2] < b[0] or bb[0] > b[2] or bb[3] < b[1] or bb[1] > b[3]) for b in boxes)  # noqa: E731
                       or any(pp.intersects(_box(*bb)) for pp in patch_px))
-    for is_must, group in ((True, must_pts), (False, cities)):
+    for grp_kind, group in (("must", must_pts), ("small", small_pts), ("city", cities)):
+        is_must, is_small = grp_kind == "must", grp_kind == "small"
         for is_city, _, nm, g in group:
             if nm in used:
                 continue
             x, y = px(g.x, g.y)
             if not (ox + 20 < x < ox + mw - 20 and top + 20 < y < top + mh - 20):
                 continue
-            f = _font("800", 34) if is_must else _font("500", 26)
+            f = _font("800", 34) if is_must else _font("500", 25 if is_small else 26)
             w = d.textlength(nm, font=f)
-            hh = (40 + (26 if date_marks else 0)) if is_must else 32   # у відео під назвою – місце для дати
+            hh = (40 + (26 if date_marks else 0)) if is_must else 30 if is_small else 32   # у відео під назвою – місце для дати
             cand = [(x + 12, y - 18), (x - 12 - w, y - 18)]
+            if is_small:
+                cand = [(x + 10, y - 16), (x - 10 - w, y - 16), (x - w / 2, y + 8), (x - w / 2, y - 38)]
             if is_must:   # назву з тексту не пропускаємо: пробуємо також під і над точкою
                 cand += [(x + 12, y + 14), (x - 12 - w, y + 14), (x + 12, y - 52), (x - 12 - w, y - 52),
                          (x - w / 2, y + 14), (x - w / 2, y - 52), (x + 12, y + 48), (x - 12 - w, y + 48),
@@ -594,7 +607,12 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             fits = [c for c in cand if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
                     and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
             cand = fits or (cand[:1] if is_must else [])   # приглушене місто, що не влазить у рамку, – не підписуємо
-            pos = next(((tx_, ty_) for tx_, ty_ in cand if not hit((tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh))), None)
+            if is_small:   # дрібна назва – поверх своєї ділянки можна, але не на інших назвах; не влазить – пропускаємо
+                pos = next(((tx_, ty_) for tx_, ty_ in cand
+                            if not any(not (tx_ + w + 4 < b[0] or tx_ - 4 > b[2] or ty_ + hh < b[1] or ty_ - 2 > b[3])
+                                       for b in boxes)), None)
+            else:
+                pos = next(((tx_, ty_) for tx_, ty_ in cand if not hit((tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh))), None)
             if pos is None and is_must:   # назву з тексту краще покласти поверх ділянки, ніж загубити
                 pos = next(((tx_, ty_) for tx_, ty_ in cand
                             if not any(not (tx_ + w + 4 < b[0] or tx_ - 4 > b[2] or ty_ + hh < b[1] or ty_ - 2 > b[3])
@@ -605,9 +623,14 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             boxes.append((tx - 4, ty - 2, tx + w + 4, ty + hh))
             used.add(nm)
             r = 6 if is_must else 4
-            d.ellipse([x - r, y - r, x + r, y + r], fill=WHITE if is_must else MUTED)
-            d.text((tx + 2, ty + 2), nm, font=f, fill=(0, 0, 0))
-            d.text((tx, ty), nm, font=f, fill=WHITE if is_must else MUTED)
+            col_ = WHITE if (is_must or is_small) else MUTED
+            d.ellipse([x - r, y - r, x + r, y + r], fill=col_, outline=(0, 0, 0) if is_small else None)
+            if is_small:   # на блакитному чи червоному – темний ореол навколо літер, щоб читалося
+                for ddx, ddy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):
+                    d.text((tx + ddx, ty + ddy), nm, font=f, fill=(10, 14, 30))
+            else:
+                d.text((tx + 2, ty + 2), nm, font=f, fill=(0, 0, 0))
+            d.text((tx, ty), nm, font=f, fill=col_)
             if is_must:
                 label_at[nm] = (tx, ty, x, y)
     LAST_LABELS = set(used)

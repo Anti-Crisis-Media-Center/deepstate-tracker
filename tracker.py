@@ -2974,7 +2974,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         vkw = {}
         if WAVE2:   # хвиля 2 (погоджено 1.12): «Поблизу: 3 назви та ще N на мапі», шапка як у відео
             title = pic_title(title, pn, dates)
-            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState"}
+            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True}
         try:   # 4:5 – для Threads, Instagram і жовтої FB
             change_map.render(files, DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, oblast_key=key,
                               height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, **vkw)
@@ -2987,7 +2987,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
                 sub_s = re.sub(r",\s*\d{1,2} \S+ 20\d\d$", "", sub)
                 change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub_s, oblast_key=key,
                                   height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, vhead=True, vnum=92,
-                                  intro=f"{OBLASTS[key]['short']} на мапі DeepState")
+                                  intro=f"{OBLASTS[key]['short']} на мапі DeepState", small_inside=True)
             except Exception as e:  # noqa: BLE001
                 log(f"Мапа для сторіз: {e}")
         out = change_map.render(files, DATA / out_name, title, sub, oblast_key=key, must_label=pn,
