@@ -1250,6 +1250,9 @@ def post_fb_yellow(text: str, image: Path, day: str, extra_images: list | None =
 # Reels (хвиля 2) бот картинку на жовту не ставить, а шле текст у «Рілзи» – Юля викладає відео вручну о 12:00.
 # Повернути картинку: YELLOW_MONTH_REELS=0.
 YELLOW_MONTH_REELS = os.getenv("YELLOW_MONTH_REELS", "1") == "1"
+# 6.12.2026 (Юля): тижневі й місячні на білій FB та в Instagram – лише Reels (вручну до 14.12, потім автоматично);
+# картки й обкладинку бота там не ставимо (рішення 30.11 – Юля їх видаляла вручну). Повернути: SUMMARY_CARDS_WHITE_IG=1
+SUMMARY_CARDS_WHITE_IG = os.getenv("SUMMARY_CARDS_WHITE_IG", "0") == "1"
 YELLOW_WEEK_REELS = {"2026-12-07", "2026-12-21"}   # тижні Reels на жовтій (тест до 13.01, рішення Юлі 29–30.11)
 
 
@@ -2741,7 +2744,10 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
                 alert(f"{name} (підсумок): {e}")
 
         fb_text = build_fb_summary_teaser(s["kind"], rows, s.get("label"))
-        step("Facebook", lambda: send_fb_teaser(fb_text, s["image"]))   # фірмова обкладинка (рішення Юлі 9.11)
+        if SUMMARY_CARDS_WHITE_IG:   # 6.12.2026 (Юля): поки Reels вручну – картки на білу й в Instagram не ставимо
+            step("Facebook", lambda: send_fb_teaser(fb_text, s["image"]))   # фірмова обкладинка (рішення Юлі 9.11)
+        else:
+            log("Біла FB: тижневий/місячний – лише Reels вручну (SUMMARY_CARDS_WHITE_IG=0), обкладинку не ставимо.")
         step("Threads", lambda: threads_api.post(fb_text, s["image"], log, alert, DRY_RUN,
                                                  image_url=threads_url_for(mp) if mp else None, reply=True,
                                                  extra_urls=[threads_url_for(x) for x in EXTRA_MAPS.get(mp, [])]))
@@ -2755,9 +2761,12 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
         # Instagram (запасний підпис, доки Reels не публікується автоматично – хвиля 2): заклик підписатися
         ig_text = (fb_text.replace(FB_WHITE_CTA, SUB_CTA_IG) + "\n\n"
                    + _tiktok_tags(_rows_places(rows), _rows_luhansk_changed(rows), text=fb_text))
-        step("Instagram", lambda: ig_api.post(FB_GRAPH, *fb_page_credentials(), ig_text, s["image"], log, alert,
-                                              DRY_RUN, extra_images=([ig_version(mp)] + [ig_version(x) for x in
-                                                                     EXTRA_MAPS.get(mp, [])]) if mp else None))
+        if SUMMARY_CARDS_WHITE_IG:
+            step("Instagram", lambda: ig_api.post(FB_GRAPH, *fb_page_credentials(), ig_text, s["image"], log, alert,
+                                                  DRY_RUN, extra_images=([ig_version(mp)] + [ig_version(x) for x in
+                                                                         EXTRA_MAPS.get(mp, [])]) if mp else None))
+        else:
+            log("Instagram: тижневий/місячний – лише Reels вручну (SUMMARY_CARDS_WHITE_IG=0), картки не ставимо.")
         story_date = (s["label"][0].upper() + s["label"][1:]) if s["kind"] == "month" and s.get("label") \
             else _period_label(start, today)
         step("Сторіз", lambda: make_and_post_story(s["image"], story_date, story_blocks_summary(s["kind"], rows), s["kind"]))
