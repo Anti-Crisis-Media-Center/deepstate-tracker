@@ -2604,6 +2604,9 @@ def build_summary(kind: str, rows: list[dict], period_start: str, period_end: st
     d1 = datetime.fromisoformat(rows[-1]["date"]).strftime("%d.%m.%Y")
     title = (f"DeepState: підсумки тижня, {d0}–{d1}" if kind == "week"
              else f"DeepState: підсумки місяця – {label}")
+    if WAVE2 and kind == "week":   # Юля 7.12: дата словами, як у добовому й на мапі («30 листопада – 7 грудня 2026»)
+        a = (datetime.fromisoformat(rows[0]["date"]) - timedelta(days=1)).strftime("%Y-%m-%d")
+        title = f"DeepState: підсумки тижня, {_period_label(a, rows[-1]['date'])}"
     word = "за тиждень" if kind == "week" else "за місяць"
     lines = [f"<b>{title}</b>", ""]
     if all(not _f(r[f"{k}_newly_occupied_km2"]) and not _f(r[f"{k}_deoccupied_km2"]) and not _f(r.get(f"{k}_to_grey_km2"))
