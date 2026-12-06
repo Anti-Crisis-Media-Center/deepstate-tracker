@@ -165,6 +165,7 @@ def main() -> None:
             if kind == "pics":
                 pics(item)
                 continue
+            os.environ.pop("NO_VIDEO_FRAMES", None)   # 6.12: після «pics» кадри «до змін» мають малюватися знову
             say(f"🧪 {'Тижневе' if kind == 'week' else 'Місячне'} відео: {d0} – {d1}")
             video(kind, d0, d1)
         except Exception as e:  # noqa: BLE001
