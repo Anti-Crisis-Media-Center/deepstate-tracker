@@ -250,14 +250,23 @@ LEG_SIZE, LEG_ROW = 24, 36   # хвиля 2: легенда 24 px на всіх 
 
 def _legend_wave2(steps, new_occ, final_free, flip, mw):
     """Хвиля 2 (Юля 6.12): однакові назви на всіх картках і у відео. Повертає (список, рядки):
-    перший рядок – нове (червоне/блакитне), другий – фон (окуповано раніше, сіра, підконтрольна)."""
+    рядок заповнюється до кінця, решта – на другий рядок; розмір шрифту однаковий завжди."""
     new = []
     if steps and (new_occ is not None or final_free is None):
         new.append((NEW_OCC, "нові окуповані"))
     if steps and (final_free is not None or flip is not None):
         new.append((DEOCC, "нові деокуповані"))
     base = [(OCC, "окуповано раніше"), (GREY, "сіра зона"), (LAND, "підконтрольна Україні")]
-    rows = [new, base] if new else [base]   # завжди однаково: 1-й рядок – нове, 2-й – фон
+    # Юля 6.12 (12:28): перший рядок заповнюємо до кінця, що не влазить – переносимо на другий
+    f = _font("500", LEG_SIZE)
+    rows, x = [[]], 0
+    for item in new + base:
+        w = 36 + f.getlength(item[1])
+        if rows[-1] and x + w > mw:
+            rows.append([])
+            x = 0
+        rows[-1].append(item)
+        x += w + 30
     return new + base[:1], rows   # для відео: решту (сіра, підконтрольна) додає спільний код нижче
 
 
