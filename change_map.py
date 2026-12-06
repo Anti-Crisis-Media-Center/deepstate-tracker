@@ -253,10 +253,10 @@ def _legend_wave2(steps, new_occ, final_free, flip, mw):
     рядок заповнюється до кінця, решта – на другий рядок; розмір шрифту однаковий завжди."""
     new = []
     if steps and (new_occ is not None or final_free is None):
-        new.append((NEW_OCC, "нові окуповані"))
+        new.append((NEW_OCC, "нова окупована"))
     if steps and (final_free is not None or flip is not None):
-        new.append((DEOCC, "нові деокуповані"))
-    base = [(OCC, "окуповано раніше"), (GREY, "сіра зона"), (LAND, "підконтрольна Україні")]
+        new.append((DEOCC, "нова деокупована"))
+    base = [(OCC, "окупована раніше"), (GREY, "сіра зона"), (LAND, "підконтрольна Україні")]
     # Юля 6.12 (12:28): перший рядок заповнюємо до кінця, що не влазить – переносимо на другий
     f = _font("500", LEG_SIZE)
     rows, x = [[]], 0
