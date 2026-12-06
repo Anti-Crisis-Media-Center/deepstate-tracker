@@ -245,6 +245,7 @@ def _two_rows(subtitle: str) -> bool:
     return subtitle.startswith("позначено окупованими") and ", деокупованими" in subtitle
 
 
+V_INTRO_Y = 349   # верх рядка «Донеччина на мапі DeepState» у відео (video.INTRO_Y 345 + 4)
 LEG_SIZE, LEG_ROW = 24, 36   # хвиля 2: легенда 24 px на всіх картках, рядок 36 px
 
 
@@ -352,11 +353,12 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         # (його домальовує відео); шапка: спершу що сталося (цифра), потім де (назви) – так читає новий глядач;
         # праворуч ~170 px – кнопки лайків і коментарів, тож мапа вужча й притиснута ліворуч
         v_sub_y = 440   # 30.11.2026: було 300; усе опущено на ~140 px, щоб рядок над шапкою не зрізався в стрічці FB 4:5
-        if date_line:   # хвиля 2 (6.12): період окремим рядком під «Донеччина на мапі DeepState» – цифра нижче
-            v_sub_y += 52
         v_names_y = v_sub_y + 66 + 22      # цифра у відео – велика (64 px), назви – дрібніші (Юля 24.11.2026)
         if _two_rows(subtitle):           # окупація й деокупація – дві цифри двома рядками (Юля 27.11.2026)
             v_names_y += 74
+        if vhead:   # хвиля 2 (Юля 6.12): шапка відео – ті самі розміри й відступи, що на картках
+            v_sub_y = V_INTRO_Y + 106 if date_line else V_INTRO_Y + 56
+            v_names_y = v_sub_y + vnum + 34 + ((vnum + 10) if _two_rows(subtitle) else 0)
         top, bottom = max(640, v_names_y + len(t_lines) * (t_size + 10) + 20), 480
         mw = size - 40 - 170   # YouTube: кнопки ширші за TikTok (~170 px), Reels і TikTok – ~145
         mh = H - top - bottom
@@ -811,7 +813,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         if date_line:   # період – окремим рядком над цифрою, нежирним
             d.text((ox, 34 + 56 + 2), date_line, font=_font("500", 34), fill=WHITE)
     if vertical and date_line:   # хвиля 2 (6.12): період під рядком «Донеччина на мапі DeepState», який домальовує відео
-        d.text((ox, 415), date_line, font=_font("500", 34), fill=WHITE)
+        d.text((ox, V_INTRO_Y + 58), date_line, font=_font("500", 34), fill=WHITE)   # як на картці: 58 px під заголовком
     ty0 = top - 200 if vertical else 60   # vertical: 300 – нижче верхніх ~285 px, що їх стрічка ховає
     if vertical and len(lines) > 2:
         ty0 -= 62 * (len(lines) - 2)

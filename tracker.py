@@ -2862,9 +2862,16 @@ def make_change_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places
             for nm, pt, *_ in (_ALL_POINTS or []):   # для тезок – найближчий до групи
                 if nm not in pts or grp.distance(pt) < grp.distance(pts[nm]):
                     pts[nm] = pt
-            nm_i = Names([n for n in pn_all[key] if (n in pts and grp.distance(pts[n]) < 0.15)] or list(pn_all[key]))
-            nm_i.occ = [x for x in getattr(pn_all[key], "occ", []) if x in nm_i]
-            nm_i.deocc = [x for x in getattr(pn_all[key], "deocc", []) if x in nm_i]
+            cand = [n for n in pn_all[key] if (n in pts and grp.distance(pts[n]) < 0.15)] or list(pn_all[key])
+            # 6.12.2026 (Юля): назва лише деокупованого пункту не може стояти на мапі групи без деокупації (і навпаки):
+            # тезка («Федорівка» біля Комара деокупована, «Федорівка» біля Білицького – ні) фарбувалася блакитним
+            occ_all, deocc_all = getattr(pn_all[key], "occ", []), getattr(pn_all[key], "deocc", [])
+            has_occ, has_deocc = bd["occupied"] >= 0.01, bd["deoccupied"] >= 0.01
+            cand = [n for n in cand if not ((n in deocc_all and n not in occ_all and not has_deocc)
+                                            or (n in occ_all and n not in deocc_all and not has_occ))] or cand
+            nm_i = Names(cand)
+            nm_i.occ = [x for x in occ_all if x in nm_i and has_occ]
+            nm_i.deocc = [x for x in deocc_all if x in nm_i and has_deocc]
             mp = _make_one_map(kind, dates, {key: net}, oblast_places, name_i, areas,
                                {key: (bd["occupied"], bd["deoccupied"])}, key_override=key, files_override=files,
                                pn_override=nm_i, video=True)   # 24.11.2026: у відео – усі мапи по черзі
