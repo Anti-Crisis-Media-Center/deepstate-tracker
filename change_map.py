@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from shapely.geometry import box, shape
 from shapely.ops import unary_union
+
+# хвиля 2: єдина легенда на всіх картках і у відео (Юля 6.12); вмикається разом із tracker.WAVE2
+WAVE2 = os.getenv("WAVE2", "0") == "1"
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -241,6 +245,22 @@ def _two_rows(subtitle: str) -> bool:
     return subtitle.startswith("позначено окупованими") and ", деокупованими" in subtitle
 
 
+LEG_SIZE, LEG_ROW = 24, 36   # хвиля 2: легенда 24 px на всіх картках, рядок 36 px
+
+
+def _legend_wave2(steps, new_occ, final_free, flip, mw):
+    """Хвиля 2 (Юля 6.12): однакові назви на всіх картках і у відео. Повертає (список, рядки):
+    перший рядок – нове (червоне/блакитне), другий – фон (окуповано раніше, сіра, підконтрольна)."""
+    new = []
+    if steps and (new_occ is not None or final_free is None):
+        new.append((NEW_OCC, "нові окуповані"))
+    if steps and (final_free is not None or flip is not None):
+        new.append((DEOCC, "нові деокуповані"))
+    base = [(OCC, "окуповано раніше"), (GREY, "сіра зона"), (LAND, "підконтрольна Україні")]
+    rows = [new, base] if new else [base]   # завжди однаково: 1-й рядок – нове, 2-й – фон
+    return new + base[:1], rows   # для відео: решту (сіра, підконтрольна) додає спільний код нижче
+
+
 def render(change_files: list[Path], out: Path, title: str, subtitle: str, size: int = 1080,
            oblast_key: str = "donetsk", show_new: bool = True, height: int | None = None,
            upto: int | None = None, since: int = 0, caption: str | None = None,
@@ -271,6 +291,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     new_occ, new_free, flip = _timeline(steps)            # підсумок періоду
     grey_ch = _grey_changes(change_files, oblast_key)      # з окупованих – у сіру зону
     final_free, final_grey = _split(new_free, grey_ch)
+    legend2, leg_rows = _legend_wave2(steps, new_occ, final_free, flip, size - 80) if WAVE2 else (None, 1)
     cur = _timeline(steps[:upto]) if upto is not None else (new_occ, new_free, flip)
     hl_occ = hl_free = None
     if upto is not None:
@@ -335,11 +356,11 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         if _two_rows(subtitle):
             v_names_y += vnum + 10
         top = v_names_y + (len(t_lines) * (t_size + 10) if title else 0) + 34
-        bottom = 125
+        bottom = 125 + LEG_ROW * (len(leg_rows) - 1) if WAVE2 else 125
         mw, mh = size - 80, H - top - bottom
     else:
         # 4:5 і квадрат: мапа на всю ширину (1000 px), висота – усе, що лишається під заголовком і над легендою
-        top, bottom = 215 + 50 * extra_lines, 125
+        top, bottom = 215 + 50 * extra_lines, (125 + LEG_ROW * (len(leg_rows) - 1) if WAVE2 else 125)
         mw, mh = size - 80, H - top - bottom
     ox = 40 if vertical else (size - mw) // 2
     # пікселів на градус широти: кадр (+~18 км з кожного боку) має влізти і по ширині, і по висоті
@@ -871,7 +892,9 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         d.rounded_rectangle([cx0, cy0, cx0 + cw + 40, cy0 + 60], radius=14, fill=(8, 12, 26))
         d.text((cx0 + 20, cy0 + 10), caption, font=cf, fill=WHITE)
     # легенда – коротша й в один рядок (24.11.2026); якщо не влазить навіть дрібно – переносимо
-    if not steps:   # день без змін – без «нових ділянок» у легенді
+    if WAVE2:
+        legend = legend2
+    elif not steps:   # день без змін – без «нових ділянок» у легенді
         legend = [(OCC, "окуповано")]
     elif new_occ is not None and final_free is not None:
         legend = [(NEW_OCC, "позначені окупованими"), (DEOCC, "позначені деокупованими"), (OCC, "окуповано раніше")]
@@ -882,12 +905,25 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         if flip is not None:
             legend.insert(1, (DEOCC, "деокуповані"))
     legend += [(GREY, "сіра зона"), (LAND, "підконтрольна Україні")]
+    if WAVE2 and not vertical:   # Юля 6.12: однаковий розмір на всіх картках; не влазить – другий рядок, не дрібніше
+        lf = _font("500", LEG_SIZE)
+        ly = top + mh + 22
+        for row in leg_rows:
+            lx = ox
+            for col, label in row:
+                d.rectangle([lx, ly + 4, lx + 24, ly + 28], fill=col)
+                d.text((lx + 34, ly + 1), label, font=lf, fill=MUTED)
+                lx += 36 + d.textlength(label, font=lf) + 30
+            ly += LEG_ROW
+        ly -= LEG_ROW
+        legend = []   # уже намальовано
     lf_size = 32 if vertical else 26   # 24.11.2026: у відео легенда більша – місце внизу є
     width_of = lambda fs: sum(36 + d.textlength(lbl, font=_font("500", fs)) + 30 for _, lbl in legend) - 30  # noqa: E731
-    while lf_size > 19 and width_of(lf_size) > mw:
-        lf_size -= 1
-    lf = _font("500", lf_size)
-    lx, ly = ox, top + mh + 22
+    if legend:
+        while lf_size > 19 and width_of(lf_size) > mw:
+            lf_size -= 1
+        lf = _font("500", lf_size)
+        lx, ly = ox, top + mh + 22
     for col, label in legend:
         if lx + 36 + d.textlength(label, font=lf) > ox + mw:   # не вміщається – новий рядок
             lx, ly = ox, ly + 36

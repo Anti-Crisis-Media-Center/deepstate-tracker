@@ -108,6 +108,8 @@ def pics(item: dict) -> None:
     """Хвиля 2 (5.12.2026): мапи-картинки, сторіз і мапа тихого дня – на справжніх днях з історії.
     Нічого не публікує: лише картинки й тексти в гілку «DeepState»."""
     T.WAVE2 = True
+    import change_map as CM
+    CM.WAVE2 = True
     os.environ["NO_VIDEO_FRAMES"] = "1"
     os.environ["STORY_PREVIEW"] = "1"
     for d in item.get("dates", []):
