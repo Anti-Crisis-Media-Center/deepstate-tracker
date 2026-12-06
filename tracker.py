@@ -2931,6 +2931,13 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
         if bd["occupied"] >= 0.01 and bd["deoccupied"] >= 0.01:   # обидва напрямки – дві цифри
             sub = (f"позначено окупованими {fmt_km2(bd['occupied'])} км², "
                    f"деокупованими – {fmt_km2(bd['deoccupied'])} км² {word}")
+        # хвиля 2 (6.12, Юля): шапка карток і відео – одна; період окремим рядком, інакше довга дата словами
+        # («за тиждень, 29 листопада – 6 грудня 2026») вилазила за край кадру відео
+        vkw, sub_card = {}, sub
+        if WAVE2:
+            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True,
+                   "vnum": 48}   # Юля 5.12: цифра – на рівні з назвами, не більша
+            sub_card, vkw["date_line"] = split_period(sub)
         if kind != "day" and video and os.getenv("NO_VIDEO_FRAMES") != "1":   # кадри для відео TikTok/Shorts
             frames = [("_base_v.jpg", {"show_new": False}), ("_v.jpg", {})]
             # 1–2. ділянки «позначили й зняли» блимають по черзі: червоним, потім блакитним (або навпаки)
@@ -2979,17 +2986,14 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             title_v = ("Поблизу: " + " · ".join(v_names)) if v_names and title.startswith("Поблизу: ") else title
             for suffix, kw in frames:
                 try:
-                    change_map.render(files, DATA / out_name.replace(".jpg", suffix), title_v, sub, oblast_key=key,
-                                      height=1920, must_label=pn, blue_label=blue_nm, red_label=red_nm, **kw)
+                    change_map.render(files, DATA / out_name.replace(".jpg", suffix), title_v, sub_card, oblast_key=key,
+                                      height=1920, must_label=pn, blue_label=blue_nm, red_label=red_nm, **{**vkw, **kw})
                 except Exception as e:  # noqa: BLE001
                     log(f"Вертикальна мапа для відео: {e}")
         flags = []
-        vkw = {}
         if WAVE2:   # хвиля 2 (погоджено 1.12): «Поблизу: 3 назви та ще N на мапі», шапка як у відео
             title = pic_title(title, pn, dates)
-            vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True,
-                   "vnum": 48}   # Юля 5.12: цифра – на рівні з назвами, не більша
-            sub, vkw["date_line"] = split_period(sub)
+            sub = sub_card
         try:   # 4:5 – для Threads, Instagram і жовтої FB
             change_map.render(files, DATA / out_name.replace(".jpg", "_45.jpg"), title, sub, oblast_key=key,
                               height=1350, must_label=pn, blue_label=blue_nm, red_label=red_nm, **vkw)

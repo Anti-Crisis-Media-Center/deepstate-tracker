@@ -352,6 +352,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         # (його домальовує відео); шапка: спершу що сталося (цифра), потім де (назви) – так читає новий глядач;
         # праворуч ~170 px – кнопки лайків і коментарів, тож мапа вужча й притиснута ліворуч
         v_sub_y = 440   # 30.11.2026: було 300; усе опущено на ~140 px, щоб рядок над шапкою не зрізався в стрічці FB 4:5
+        if date_line:   # хвиля 2 (6.12): період окремим рядком під «Донеччина на мапі DeepState» – цифра нижче
+            v_sub_y += 52
         v_names_y = v_sub_y + 66 + 22      # цифра у відео – велика (64 px), назви – дрібніші (Юля 24.11.2026)
         if _two_rows(subtitle):           # окупація й деокупація – дві цифри двома рядками (Юля 27.11.2026)
             v_names_y += 74
@@ -808,6 +810,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         d.text((ox, 34 + (38 - isz)), intro, font=_font("800", isz), fill=WHITE)
         if date_line:   # період – окремим рядком над цифрою, нежирним
             d.text((ox, 34 + 56 + 2), date_line, font=_font("500", 34), fill=WHITE)
+    if vertical and date_line:   # хвиля 2 (6.12): період під рядком «Донеччина на мапі DeepState», який домальовує відео
+        d.text((ox, 415), date_line, font=_font("500", 34), fill=WHITE)
     ty0 = top - 200 if vertical else 60   # vertical: 300 – нижче верхніх ~285 px, що їх стрічка ховає
     if vertical and len(lines) > 2:
         ty0 -= 62 * (len(lines) - 2)
@@ -927,9 +931,11 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         ly -= LEG_ROW
         legend = []   # уже намальовано
     lf_size = 32 if vertical else 26   # 24.11.2026: у відео легенда більша – місце внизу є
+    if WAVE2 and vertical:   # хвиля 2 (6.12): у відео легенда не дрібніша за 28 px – що не влазить, переноситься
+        lf_size = 28
     width_of = lambda fs: sum(36 + d.textlength(lbl, font=_font("500", fs)) + 30 for _, lbl in legend) - 30  # noqa: E731
     if legend:
-        while lf_size > 19 and width_of(lf_size) > mw:
+        while lf_size > 19 and width_of(lf_size) > mw and not (WAVE2 and vertical):
             lf_size -= 1
         lf = _font("500", lf_size)
         lx, ly = ox, top + mh + 22
