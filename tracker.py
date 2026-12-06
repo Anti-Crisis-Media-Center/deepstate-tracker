@@ -1250,6 +1250,7 @@ def post_fb_yellow(text: str, image: Path, day: str, extra_images: list | None =
 # Reels (хвиля 2) бот картинку на жовту не ставить, а шле текст у «Рілзи» – Юля викладає відео вручну о 12:00.
 # Повернути картинку: YELLOW_MONTH_REELS=0.
 YELLOW_MONTH_REELS = os.getenv("YELLOW_MONTH_REELS", "1") == "1"
+YELLOW_WEEK_REELS = {"2026-12-07", "2026-12-21"}   # тижні Reels на жовтій (тест до 13.01, рішення Юлі 29–30.11)
 
 
 def send_yellow_reels_text(text: str, day: str) -> None:
@@ -2744,7 +2745,9 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
         step("Threads", lambda: threads_api.post(fb_text, s["image"], log, alert, DRY_RUN,
                                                  image_url=threads_url_for(mp) if mp else None, reply=True,
                                                  extra_urls=[threads_url_for(x) for x in EXTRA_MAPS.get(mp, [])]))
-        yellow_reels = s["kind"] == "month" and YELLOW_MONTH_REELS
+        # 6.12.2026 (Юля, тест до 13.01): тижневі на жовтій по черзі – 30.11 картинка, 7.12 Reels, 14.12 картинка,
+        # 21.12 Reels, 28.12 картинка. У тиждень Reels бот картинку не ставить, а шле текст у «Рілзи» (вручну о 12:00)
+        yellow_reels = (s["kind"] == "month" and YELLOW_MONTH_REELS) or (s["kind"] == "week" and today in YELLOW_WEEK_REELS)
         if not yellow_reels:
             step("Жовта FB", lambda: post_fb_yellow(build_yellow_summary(s["kind"], rows, s.get("label")),
                                                     (ig_version(mp) if mp else None) or s["image"], today,
