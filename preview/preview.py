@@ -147,6 +147,9 @@ def pics(item: dict) -> None:
 
 def main() -> None:
     req = json.loads((Path(__file__).parent / "request.json").read_text())
+    T.WAVE2 = True   # 6.12.2026: хвиля 2 увімкнена – відео в прев'ю теж у новому вигляді
+    import change_map as CM
+    CM.WAVE2 = True
     if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
         T.THREAD_TIKTOK = T.THREAD_TESTS
     today = date.today().isoformat()
