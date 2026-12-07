@@ -15,7 +15,8 @@
   "2026-12-01": "2026-11-30T18:00+02:00",
   "2026-12-04": "no-events",
   "2026-12-06": "2026-12-05T18:00+02:00",
-  "2026-12-07": "no-events"
+  "2026-12-07": "no-events",
+  "2026-12-08": "no-events"
  },
  "published": {
   "2026-11-19": "no-events",
@@ -109,18 +110,6 @@
   "1TMTeFiYpZkIpnOS_qE40X_JWPkahfToX": {}
  },
  "seen_cal": {
-  "7onnqkl1eoccmdurt42ge0q2qc_20261206": {
-   "sig": "a7f732e70573",
-   "sec": {
-    "tg": "3f8e7eca7a61",
-    "fb": "6ba8803730a1",
-    "fby": "87f134a64042",
-    "ig": "88b4874748ca",
-    "topic": "d6606a00f6ab",
-    "threads": "22abc286a2c0",
-    "stories": "da39a3ee5e6b"
-   }
-  },
   "tpccuo87k5rf7ctqpo4m4e5ukg_20261209": {
    "sig": "4d29c0dd7cba",
    "sec": {
@@ -205,5 +194,5 @@
    "sec": {}
   }
  },
- "seen_cal_ts": "2026-12-06T16:00:03Z"
+ "seen_cal_ts": "2026-12-07T16:00:05Z"
 }
