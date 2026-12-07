@@ -659,12 +659,14 @@ def send(text: str) -> None:
         log(f"Звіт надіслано ({len(parts)} повід.)." if len(parts) > 1 else "Звіт надіслано.")
     if first:
         remember_report(DAYS, first)
+        if os.getenv("AUTO_RUN", "0") == "1":   # окремо – лише автозвіт (7.12.2026, див. sent_recently)
+            remember_report(f"auto:{DAYS}", first)
 
 
 LAST_FILE = ".analytics_last.json"   # {днів: [час, id повідомлення]}; між запусками — у кеші GitHub Actions
 
 
-def remember_report(days: int, msg_id: int) -> None:
+def remember_report(days, msg_id: int) -> None:
     """Запам'ятати останній звіт (12.11.2026): якщо той самий звіт попросять ще раз протягом 10 хв,
     бот відповість посиланням на готовий (див. ondemand.recent_reports). Збій тут звіт не ламає."""
     import json, time
@@ -679,10 +681,12 @@ def remember_report(days: int, msg_id: int) -> None:
         log(f"Не вдалося запам'ятати звіт: {e}")
 
 def sent_recently(days: int, hours: int = 12) -> bool:
-    """5.12.2026: тижневий звіт запускається двічі (розклад GitHub + cron-job.org) – другий запуск пропускаємо."""
+    """5.12.2026: тижневий звіт запускається двічі (розклад GitHub + cron-job.org) – другий запуск пропускаємо.
+    7.12.2026: рахуємо лише попередній АВТОзвіт – звіт на вимогу (Тетяна замовила «7 днів» 6.12 о 23:30)
+    більше не скасовує понеділковий."""
     import json, time
     try:
-        t = json.load(open(LAST_FILE)).get(str(days), [0])[0]
+        t = json.load(open(LAST_FILE)).get(f"auto:{days}", [0])[0]
         return time.time() - t < hours * 3600
     except Exception:  # noqa: BLE001
         return False
