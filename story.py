@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -22,6 +23,10 @@ MARGIN = 80
 # Безпечні зони: зверху Instagram/Facebook показують ім'я профілю, знизу – поле відповіді
 SAFE_TOP = 190
 SAFE_BOTTOM = 170
+# 7.12.2026 (Юля, «мінімум»): у стрічці сторінки FB на смартфоні смужка перегляду (~258–268 px) перекреслює
+# заголовок картки (~260). Опускаємо картку на 35 px і зменшуємо її так, щоб підпис унизу не опустився нижче,
+# ніж був (на повний екран FB/Instagram знизу поле «Надіслати повідомлення»). Вмикання – STORY_FEED_SAFE=1 (з 14.12).
+STORY_FEED_SHIFT = 35 if os.getenv("STORY_FEED_SAFE", "0") == "1" else 0
 
 
 def _font(weight: str, size: int) -> ImageFont.FreeTypeFont:
@@ -57,8 +62,10 @@ def render_story_map(map_img: Path, date_label: str, out: Path,
     # дата, назви – у тому ж порядку й пропорціях), без окремої великої дати і без жовтого тексту
     mp = Image.open(map_img).convert("RGB")
     mw = 1000
+    if STORY_FEED_SHIFT:   # висота картки менша рівно на зсув – низ картки й підпис лишаються на місці
+        mw = round((mp.height * mw / mp.width - STORY_FEED_SHIFT) * mp.width / mp.height)
     mp = mp.resize((mw, round(mp.height * mw / mp.width)), Image.LANCZOS)
-    my = SAFE_TOP + 20
+    my = SAFE_TOP + 20 + STORY_FEED_SHIFT
     img.paste(mp, ((W - mw) // 2, my))
     fy = my + mp.height + 40
     d.line([(MARGIN, fy - 14), (W - MARGIN, fy - 14)], fill=(60, 74, 110), width=3)
