@@ -1253,7 +1253,7 @@ YELLOW_MONTH_REELS = os.getenv("YELLOW_MONTH_REELS", "1") == "1"
 # 6.12.2026 (Юля): тижневі й місячні на білій FB та в Instagram – лише Reels (вручну до 14.12, потім автоматично);
 # картки й обкладинку бота там не ставимо (рішення 30.11 – Юля їх видаляла вручну). Повернути: SUMMARY_CARDS_WHITE_IG=1
 SUMMARY_CARDS_WHITE_IG = os.getenv("SUMMARY_CARDS_WHITE_IG", "0") == "1"
-YELLOW_WEEK_REELS = {"2026-12-07", "2026-12-21"}   # тижні Reels на жовтій (тест до 13.01, рішення Юлі 29–30.11)
+YELLOW_WEEK_REELS = {"2026-12-07", "2026-12-21", "2027-01-04", "2027-01-18"}   # тижні Reels на жовтій (тест; 7.12 Юля продовжила чергування до рішення 27.01: 11.01 і 25.01 – картинка)
 
 
 def send_yellow_reels_text(text: str, day: str) -> None:
