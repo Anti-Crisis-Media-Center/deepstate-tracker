@@ -1,0 +1,83 @@
+name: Кнопки аналітики – Cloudflare
+# 8.12.2026: встановлює (або оновлює) безкоштовну «прийомну» кнопок аналітики на Cloudflare – замість Make,
+# перемикає на неї бота аналітики і публікує та закріплює меню «📊 Замовити звіт» у гілці «Аналітика».
+# Запуск: Actions → «Кнопки аналітики – Cloudflare» → Run workflow. Повторний запуск нічого не ламає.
+# Потрібні секрети: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GH_DISPATCH_TOKEN (+ вже наявні ANALYTICS_*).
+on:
+  workflow_dispatch:
+    inputs:
+      menu:
+        description: "Опублікувати й закріпити меню заново"
+        type: boolean
+        default: true
+concurrency:
+  group: analytics-worker
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Перевірка «прийомної»
+        run: node worker/test.mjs
+      - name: Сховище меню і адреса workers.dev
+        run: |
+          set -e
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            [ -n "${!v}" ] || { echo "::error::Немає секрету $v – див. інструкцію"; exit 1; }
+          done
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ID=$(curl -s "${H[@]}" "$API/storage/kv/namespaces?per_page=100" \
+               | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((n['id'] for n in d.get('result') or [] if n['title']=='acmc-analytics-menu'),''))")
+          if [ -z "$ID" ]; then
+            ID=$(curl -s "${H[@]}" -X POST "$API/storage/kv/namespaces" -d '{"title":"acmc-analytics-menu"}' \
+                 | python3 -c "import json,sys; d=json.load(sys.stdin); print((d.get('result') or {}).get('id','')) if d.get('success') else sys.exit('KV: '+str(d.get('errors')))")
+          fi
+          echo "Сховище меню: $ID"
+          sed -i "s/__KV_ID__/$ID/" worker/wrangler.toml
+          SUB=$(curl -s "${H[@]}" "$API/workers/subdomain" | python3 -c "import json,sys; print((json.load(sys.stdin).get('result') or {}).get('subdomain') or '')")
+          if [ -z "$SUB" ]; then
+            SUB="acmc-ua"
+            curl -s "${H[@]}" -X PUT "$API/workers/subdomain" -d "{\"subdomain\":\"$SUB\"}" | python3 -c "import json,sys; d=json.load(sys.stdin); print('workers.dev:', 'створено' if d.get('success') else d.get('errors'))"
+          fi
+          echo "URL=https://acmc-analytics.$SUB.workers.dev" >> "$GITHUB_ENV"
+      - name: Встановити «прийомну»
+        working-directory: worker
+        env:
+          BOT_TOKEN: ${{ secrets.ANALYTICS_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
+          CHAT_ID: ${{ secrets.ANALYTICS_CHAT_ID || secrets.TELEGRAM_ALERT_CHAT_ID }}
+        run: |
+          set -e
+          [ -n "$GH_TOKEN" ] || { echo "::error::Немає секрету GH_DISPATCH_TOKEN – див. інструкцію"; exit 1; }
+          npx -y wrangler@4 deploy
+          printf '{"BOT_TOKEN":"%s","GH_TOKEN":"%s","CHAT_ID":"%s"}' "$BOT_TOKEN" "$GH_TOKEN" "$CHAT_ID" > /tmp/s.json
+          npx -y wrangler@4 secret bulk /tmp/s.json
+          rm -f /tmp/s.json
+      - name: Перемкнути бота на Cloudflare
+        run: |
+          for i in $(seq 1 12); do
+            R=$(curl -s "$URL/install" || true)
+            echo "$R" | grep -q '"ok":true' && { echo "Бот аналітики тепер працює через Cloudflare: $URL"; exit 0; }
+            echo "Чекаю, поки адреса запрацює… ($i)"; sleep 10
+          done
+          echo "::error::Не вдалося перемкнути бота: $R"; exit 1
+      - uses: actions/setup-python@v6
+        if: inputs.menu
+        with:
+          python-version: "3.12"
+      - name: Опублікувати й закріпити меню
+        if: inputs.menu
+        env:
+          ANALYTICS_BOT_TOKEN: ${{ secrets.ANALYTICS_BOT_TOKEN }}
+          ANALYTICS_CHAT_ID: ${{ secrets.ANALYTICS_CHAT_ID }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+          SETUP: "1"
+        run: pip install -q requests && python ondemand.py

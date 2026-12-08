@@ -1,0 +1,57 @@
+// Швидка перевірка «прийомної» без Cloudflare: node worker/test.mjs
+import w, { mainKb, platKb, perKb, askText, platFromAsk } from "./worker.js";
+const assert = (c, m) => { if (!c) { console.error("FAIL", m); process.exit(1); } };
+const calls = [];
+globalThis.fetch = async (url, o) => { calls.push([String(url), JSON.parse(o.body)]); 
+  return { status: 204, json: async () => ({ ok: true, result: { message_id: 99 } }) }; };
+const kv = new Map();
+const env = { BOT_TOKEN: "t", GH_TOKEN: "g", CHAT_ID: "-100", MENU: {
+  put: async (k, v) => kv.set(k, v), get: async (k) => kv.get(k) ?? null, delete: async (k) => kv.delete(k) } };
+const ctx = { p: [], waitUntil(p) { this.p.push(p); } };
+const hdr = async () => { const r = await w.fetch(new Request("https://x.dev/install"), env, ctx); return calls.pop()[1].secret_token; };
+const sec = await hdr();
+async function send(u, s = sec) {
+  ctx.p = []; const r = await w.fetch(new Request("https://x.dev/tg", { method: "POST",
+    headers: { "x-telegram-bot-api-secret-token": s }, body: JSON.stringify(u) }), env, ctx);
+  await Promise.all(ctx.p); return r.status;
+}
+const from = { first_name: "Тетяна", last_name: "Андрєєва" };
+const msg = { message_id: 7, chat: { id: -100 } };
+assert(await send({}, "bad") === 403, "секрет");
+calls.length = 0;
+await send({ callback_query: { id: "1", data: "m:plat", from, message: msg } });
+assert(calls.some(([u, b]) => u.endsWith("editMessageReplyMarkup") && b.reply_markup.inline_keyboard.length === 5), "список соцмереж");
+assert(kv.has("open"), "меню відкрите");
+calls.length = 0;
+await send({ callback_query: { id: "2", data: "m:per:fb_white", from, message: msg } });
+assert(JSON.stringify(calls).includes("rep:fb_white:30"), "періоди");
+calls.length = 0;
+await send({ callback_query: { id: "3", data: "rep:fb_white:7", from, message: msg } });
+const gh = calls.find(([u]) => u.includes("api.github.com"));
+const upd = JSON.parse(Buffer.from(gh[1].inputs.update, "base64").toString("utf8"));
+assert(upd.callback_query.data === "rep:fb_white:7" && upd.callback_query.from.first_name === "Тетяна", "замовлення на GitHub");
+assert(!kv.has("open"), "меню закрите");
+// інший період
+calls.length = 0;
+await send({ callback_query: { id: "4", data: "ask:all", from, message: msg } });
+const ask = calls.find(([u]) => u.endsWith("sendMessage"))[1].text;
+assert(platFromAsk(ask) === "all", "підказка");
+calls.length = 0;
+await send({ message: { message_id: 8, chat: { id: -100 }, from, text: "14", reply_to_message: { message_id: 99, from: { is_bot: true }, text: ask } } });
+const gh2 = JSON.parse(Buffer.from(calls.find(([u]) => u.includes("github"))[1].inputs.update, "base64").toString());
+assert(gh2.callback_query.data === "rep:all:14", "інший період → GitHub");
+// чужі повідомлення – нічого
+calls.length = 0;
+await send({ message: { message_id: 9, chat: { id: -100 }, text: "привіт", message_thread_id: 407 } });
+await send({ callback_query: { id: "5", data: "m:plat", from, message: { message_id: 1, chat: { id: -555 } } } });
+assert(calls.length === 0, "чуже ігноруємо");
+await send({ message: { message_id: 10, chat: { id: -100 }, text: "/start", message_thread_id: 5 } });
+assert(calls.length === 1 && calls[0][0].includes("github"), "/start → GitHub");
+// автоповернення меню
+kv.set("open", JSON.stringify({ chat: -100, mid: 7, ts: Date.now() - 61000 })); calls.length = 0;
+await w.scheduled({}, env);
+assert(calls.length === 1 && !kv.has("open"), "повернення через хвилину");
+kv.set("open", JSON.stringify({ chat: -100, mid: 7, ts: Date.now() })); calls.length = 0;
+await w.scheduled({}, env);
+assert(calls.length === 0, "не чіпати, поки гортають");
+console.log("OK: усі перевірки пройдено");

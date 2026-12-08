@@ -1,0 +1,201 @@
+// «Прийомна» кнопок аналітики (8.12.2026) – замість сценарію Make «АКМЦ – кнопки аналітики».
+// Безкоштовно: Cloudflare Workers (до 100 000 запитів на добу), Make-кредити не витрачаються.
+//
+// Telegram надсилає сюди все, що бачить бот аналітики. Більшість повідомлень Суперчату просто ігноруємо.
+// Меню «📊 Замовити звіт → соцмережа → період» гортається тут миттєво (без GitHub);
+// лише коли обрано період – запускаємо на GitHub задачу «Аналітика на вимогу» (ondemand.py + analytics.py).
+// Меню саме повертається на початок через ~1 хв без дій (щохвилинна перевірка, cron).
+//
+// Секрети Worker (їх ставить workflow «Кнопки аналітики – Cloudflare», вручну не чіпати):
+//   BOT_TOKEN – ключ бота аналітики; GH_TOKEN – ключ GitHub із правом запускати задачі; CHAT_ID – Суперчат.
+// Сховище MENU (KV) – яке меню відкрите й коли його востаннє гортали.
+
+const REPO = "Anti-Crisis-Media-Center/deepstate-tracker";
+const WORKFLOW = "analytics-ondemand.yml";
+const THREAD = 5; // гілка «Аналітика»
+const RESET_SEC = 60;
+
+const PLATFORMS = [
+  ["fb_yellow", "🟡 Жовта FB"], ["fb_white", "⚪ Біла FB"], ["instagram", "📸 Instagram"],
+  ["threads", "🧵 Threads"], ["tiktok", "🎵 TikTok"], ["youtube", "▶️ YouTube"],
+  ["telegram", "✈️ Telegram"], ["all", "📊 Усе"],
+];
+const NAME = Object.fromEntries(PLATFORMS);
+
+const btn = (text, data) => ({ text, callback_data: data });
+
+export function mainKb() {
+  return { inline_keyboard: [[btn("📊 Замовити звіт", "m:plat")]] };
+}
+
+export function platKb() {
+  const rows = [];
+  for (let i = 0; i < PLATFORMS.length; i += 2) {
+    rows.push(PLATFORMS.slice(i, i + 2).map(([k, n]) => btn(n, `m:per:${k}`)));
+  }
+  rows.push([btn("← Назад", "m:main")]);
+  return { inline_keyboard: rows };
+}
+
+export function perKb(plat) {
+  return { inline_keyboard: [
+    [btn("Доба", `rep:${plat}:1`), btn("7 днів", `rep:${plat}:7`), btn("30 днів", `rep:${plat}:30`)],
+    [btn("✏️ Інший період", `ask:${plat}`)],
+    [btn("← Назад", "m:plat")],
+  ] };
+}
+
+// Підказка «Інший період»: з її тексту потім дізнаємося, про яку соцмережу питали.
+export function askText(who, plat) {
+  return `✏️ ${who}, за скільки днів зробити звіт «${NAME[plat]}»? ` +
+    "Напишіть число від 1 до 90 у відповідь на це повідомлення.";
+}
+
+export function platFromAsk(text) {
+  const m = /звіт «(.+?)»\?/.exec(text || "");
+  if (!m) return null;
+  const hit = PLATFORMS.find(([, n]) => n === m[1]);
+  return hit ? hit[0] : null;
+}
+
+function who(u) {
+  return [u?.first_name, u?.last_name].filter(Boolean).join(" ").trim() || "хтось";
+}
+
+async function tg(env, method, data) {
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
+  });
+  return r.json().catch(() => ({ ok: false }));
+}
+
+function b64(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+// Те саме, що робив Make: передати оновлення Telegram задачі на GitHub.
+async function dispatch(env, update) {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.GH_TOKEN}`, accept: "application/vnd.github+json",
+      "user-agent": "acmc-analytics-worker", "content-type": "application/json",
+    },
+    body: JSON.stringify({ ref: "main", inputs: { update: b64(JSON.stringify(update)) } }),
+  });
+  return r.status === 204;
+}
+
+async function setMenu(env, chat, mid, kb, open) {
+  await tg(env, "editMessageReplyMarkup", { chat_id: chat, message_id: mid, reply_markup: kb });
+  if (open) await env.MENU.put("open", JSON.stringify({ chat, mid, ts: Date.now() }));
+  else await env.MENU.delete("open");
+}
+
+// Звіт: GitHub отримує «натискання» у звичному для ondemand.py вигляді (без id – відповідь уже дали тут).
+async function order(env, chat, plat, days, from) {
+  const ok = await dispatch(env, { callback_query: { data: `rep:${plat}:${days}`, from, message: { chat: { id: chat } } } });
+  if (!ok) {
+    await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+      text: "⚠️ Не вдалося замовити звіт (GitHub не відповів). Спробуйте ще раз за хвилину; не вийде – напишіть Юлі." });
+  }
+  return ok;
+}
+
+async function onCallback(env, cq) {
+  const msg = cq.message || {};
+  const chat = msg.chat?.id;
+  if (env.CHAT_ID && String(chat) !== String(env.CHAT_ID)) return;
+  const mid = msg.message_id;
+  const data = cq.data || "";
+  let m;
+  if (data === "m:main") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, mainKb(), false);
+  } else if (data === "m:plat") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, platKb(), true);
+  } else if ((m = /^m:per:([a-z_]+)$/.exec(data)) && NAME[m[1]]) {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, perKb(m[1]), true);
+  } else if ((m = /^ask:([a-z_]+)$/.exec(data)) && NAME[m[1]]) {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, mainKb(), false);
+    await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+      text: askText(who(cq.from), m[1]),
+      reply_markup: { force_reply: true, selective: true, input_field_placeholder: "Напр. 14" } });
+  } else if ((m = /^rep:(?:([a-z_]+):)?(\d+)$/.exec(data))) {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде за 2–5 хвилин" });
+    await setMenu(env, chat, mid, mainKb(), false);
+    await order(env, chat, m[1] || "all", Math.max(1, Math.min(90, +m[2])), cq.from);
+  } else {
+    // старі кнопки (до 8.12) – показуємо нове меню
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, mainKb(), false);
+  }
+}
+
+async function onMessage(env, msg) {
+  const chat = msg.chat?.id;
+  if (env.CHAT_ID && String(chat) !== String(env.CHAT_ID)) return;
+  const text = (msg.text || "").trim();
+  const reply = msg.reply_to_message;
+  // відповідь числом на «✏️ … за скільки днів …»
+  if (reply?.from?.is_bot) {
+    const plat = platFromAsk(reply.text);
+    const n = /^(\d+)/.exec(text);
+    if (plat && n) {
+      await tg(env, "deleteMessage", { chat_id: chat, message_id: reply.message_id });
+      await order(env, chat, plat, Math.max(1, Math.min(90, +n[1])), msg.from);
+      return;
+    }
+    if (n) return dispatch(env, { message: msg }); // старі підказки – як раніше
+  }
+  // /start у гілці «Аналітика» (повернути меню) і /report N – як раніше, через GitHub
+  if (/^\/(start|buttons|knopky)(@\w+)?\b/.test(text) && msg.message_thread_id === THREAD) return dispatch(env, { message: msg });
+  if (/^\/report(@\w+)?\s+\d+/.test(text)) return dispatch(env, { message: msg });
+  // усе інше в Суперчаті – не наше, нічого не робимо
+}
+
+async function secret(env) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("acmc:" + env.BOT_TOKEN));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (url.pathname === "/install") {
+      // Перемкнути бота на цю «прийомну» (викликає workflow після встановлення; повторний виклик нічого не ламає)
+      const r = await tg(env, "setWebhook", { url: `${url.origin}/tg`, secret_token: await secret(env),
+        allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
+      return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
+    }
+    if (url.pathname === "/tg" && req.method === "POST") {
+      if (req.headers.get("x-telegram-bot-api-secret-token") !== (await secret(env))) {
+        return new Response("forbidden", { status: 403 });
+      }
+      const u = await req.json().catch(() => ({}));
+      ctx.waitUntil((async () => {
+        try {
+          if (u.callback_query) await onCallback(env, u.callback_query);
+          else if (u.message) await onMessage(env, u.message);
+        } catch (e) { console.log("Помилка:", e && e.stack || e); }
+      })());
+      return new Response("ok");
+    }
+    return new Response("АКМЦ: кнопки аналітики працюють.");
+  },
+  // щохвилини: меню, яке не гортали понад хвилину, повертаємо до «📊 Замовити звіт»
+  async scheduled(event, env) {
+    const raw = await env.MENU.get("open");
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (Date.now() - st.ts < RESET_SEC * 1000) return;
+    await tg(env, "editMessageReplyMarkup", { chat_id: st.chat, message_id: st.mid, reply_markup: mainKb() });
+    await env.MENU.delete("open");
+  },
+};

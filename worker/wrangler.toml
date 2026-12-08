@@ -1,0 +1,13 @@
+# «Прийомна» кнопок аналітики на Cloudflare. Встановлює workflow «Кнопки аналітики – Cloudflare»;
+# рядок id сховища MENU він підставляє сам.
+name = "acmc-analytics"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "MENU"
+id = "__KV_ID__"
+
+[triggers]
+crons = ["* * * * *"]

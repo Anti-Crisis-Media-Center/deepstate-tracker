@@ -1,22 +1,20 @@
 """Звіт аналітики на вимогу — кнопками в гілці «Аналітика» службової групи.
 
-Як це працює (з 10.11.2026): Telegram одразу пересилає натискання кнопок у Make (вебхук),
-Make запускає цю задачу на GitHub і передає їй натискання (параметр update, base64).
-Задача відповідає «⏳ Готую…» і віддає список днів наступному кроку (analytics.py).
+Як це працює (з 8.12.2026, замість Make): Telegram надсилає натискання в «прийомну» на Cloudflare
+(worker/worker.js, безкоштовно). Меню «📊 Замовити звіт → соцмережа → період» гортається там миттєво;
+коли обрано період, «прийомна» запускає цю задачу на GitHub і передає їй натискання (параметр update, base64).
+Задача відповідає «⏳ Готую…» і віддає список звітів наступному кроку (analytics.py).
 Звіт приходить через 2–5 хвилин після натискання.
 
-Сценарій Make: «Webhooks → Custom webhook» (JSON pass-through) → «HTTP → Make a request»:
-POST https://api.github.com/repos/Anti-Crisis-Media-Center/deepstate-tracker/actions/workflows/analytics-ondemand.yml/dispatches
-тіло: {"ref":"main","inputs":{"update":"{{base64(1.value)}}"}}, токен GitHub — у заголовку Authorization.
-Адресу вебхука Make бот отримує один раз: Run workflow → поле «webhook_url».
+Встановити чи оновити «прийомну»: Actions → «Кнопки аналітики – Cloudflare» → Run workflow
+(вона ж публікує й закріплює меню).
 
 Як попросити звіт:
-• кнопка під закріпленим повідомленням бота: Доба / 3 дні / 7 днів / 14 днів / 30 днів;
-• або відповісти (Reply) на це повідомлення числом днів, напр. «5»;
-• або написати в групі /report 5 (від 1 до 90 днів).
+• закріплене повідомлення бота → «📊 Замовити звіт» → соцмережа (або «📊 Усе») → Доба / 7 днів / 30 днів;
+• «✏️ Інший період» – бот спитає число днів (1–90), відповісти на його повідомлення;
+• або написати в групі /report 5 (усі соцмережі, від 1 до 90 днів).
 
-Перший раз (і якщо закріплене повідомлення загубилось): Actions → «Аналітика на вимогу»
-→ Run workflow → поставити галочку «Опублікувати кнопки».
+Меню зникло: написати /start у гілці «Аналітика».
 """
 import json
 import os
@@ -41,12 +39,8 @@ PLAT_KEYS = {k for k, _ in PLATFORMS}
 
 
 def keyboard() -> dict:
-    rows = [[{"text": f"{name} · доба", "callback_data": f"rep:{key}:1"},
-             {"text": "7 днів", "callback_data": f"rep:{key}:7"},
-             {"text": "30 днів", "callback_data": f"rep:{key}:30"}] for key, name in PLATFORMS]
-    rows.append([{"text": "📊 Усе · доба" if d == 1 else t, "callback_data": f"rep:{d}"} for d, t in BUTTONS])
-    rows.append([{"text": "✏️ Інший період (усі соцмережі)", "callback_data": "ask"}])   # 8.12.2026
-    return {"inline_keyboard": rows}
+    """8.12.2026: одна кнопка, як меню в боті водоканалу; далі меню гортає «прийомна» (worker/worker.js)."""
+    return {"inline_keyboard": [[{"text": "📊 Замовити звіт", "callback_data": "m:plat"}]]}
 
 
 def job_key(job: str) -> str:
@@ -91,11 +85,11 @@ def setup() -> None:
            text="<b>Аналітика – охоплення й підписники соцмереж АКМЦ</b>\n\n"
                 "🤖 Що робить – збирає охоплення, підписників і топ-дописи з Telegram, жовтої й білої FB, "
                 "Instagram, Threads, TikTok і YouTube. У дужках – зміна до попереднього такого самого періоду.\n\n"
-                "📥 Що приходить у цю гілку – щопонеділка о 10:00 звіт за тиждень. Звіт на вимогу – кнопками нижче, "
-                "приходить за 2–5 хвилин, видно, хто замовив.\n\n"
-                "✅ Що робити – оберіть свою соцмережу й період: прийде звіт лише про неї. «Усе» – повний звіт, "
-                "кожна соцмережа окремим повідомленням. Інший період – «✏️ Інший період»: бот спитає, за скільки днів (1–90). "
-                "Кнопки зникли – напишіть сюди <code>/start</code>.\n\n"
+                "📥 Що приходить у цю гілку – щопонеділка о 10:00 звіт за тиждень. Звіт на вимогу приходить "
+                "за 2–5 хвилин, видно, хто замовив.\n\n"
+                "✅ Що робити – «📊 Замовити звіт» → своя соцмережа (або «📊 Усе» – кожна соцмережа окремим повідомленням) → "
+                "період. «✏️ Інший період» – бот спитає, за скільки днів (1–90). «← Назад» – крок назад; "
+                "меню саме повертається на початок за хвилину. Кнопка зникла – напишіть сюди <code>/start</code>.\n\n"
                 "📄 Докладна інструкція – «06 Аналітика – щотижневий звіт і YouTube»:\n"
                 "https://docs.google.com/document/d/1wYz3L-i1epbqqXegDXzSZL1_r19n77pn5a332NBSDEE/edit")
     print("Кнопки:", "опубліковано" if r.get("ok") else r)
@@ -132,13 +126,9 @@ def move_buttons_down(prep_ids: list[int]) -> None:
     for pid in prep_ids:
         tg("deleteMessage", chat_id=CHAT, message_id=pid)
     prev = _short_get()
-    if prev:
+    if prev:   # 8.12.2026: короткі кнопки внизу більше не ставимо – меню одне, закріплене; старі прибираємо
         tg("deleteMessage", chat_id=CHAT, message_id=prev)
-    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(),
-           disable_notification=True, text="Звіт на вимогу – соцмережа й період:")
-    print("Короткі кнопки:", "опубліковано" if r.get("ok") else r)
-    if r.get("ok"):
-        _short_set(r["result"]["message_id"])
+        _short_set(0)
 
 
 def set_webhook(url: str) -> None:
@@ -198,7 +188,7 @@ def collect() -> list[str]:
             msg = cq.get("message") or {}
             if str(msg.get("chat", {}).get("id")) != CHAT:
                 continue
-            if cq.get("data") == "ask":   # 8.12.2026: «✏️ Інший період» – бот питає кількість днів
+            if cq.get("data") == "ask" and cq.get("id"):   # 8.12.2026: «✏️ Інший період» – бот питає кількість днів
                 tg("answerCallbackQuery", callback_query_id=cq["id"])
                 tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), disable_notification=True,
                    text=f"✏️ {_name(cq.get('from'))}, за скільки днів зробити звіт (усі соцмережі)? "
@@ -208,7 +198,8 @@ def collect() -> list[str]:
             m = re.match(r"rep:(?:([a-z_]+):)?(\d+)$", cq.get("data", ""))
             if msg.get("message_id"):
                 BTN_MSGS.append(int(msg["message_id"]))
-            tg("answerCallbackQuery", callback_query_id=cq["id"], text="Прийнято, звіт буде за кілька хвилин")
+            if cq.get("id"):   # з «прийомної» Cloudflare id немає – там уже відповіли
+                tg("answerCallbackQuery", callback_query_id=cq["id"], text="Прийнято, звіт буде за кілька хвилин")
             if m:
                 plat = m.group(1) if m.group(1) in PLAT_KEYS else "all"
                 job = f"{plat}:{max(1, min(90, int(m.group(2))))}"
