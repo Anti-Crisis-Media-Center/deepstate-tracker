@@ -124,9 +124,12 @@ async function onCallback(env, cq) {
   } else if ((m = /^ask:([a-z_]+)$/.exec(data)) && NAME[m[1]]) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
     await setMenu(env, chat, mid, mainKb(), false);
-    await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+    const sent = await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
       text: askText(who(cq.from), m[1]),
       reply_markup: { force_reply: true, selective: true, input_field_placeholder: "Напр. 14" } });
+    // 8.12.2026: у гілках Telegram відповідь часто йде не як Reply – запам'ятовуємо, хто й про що питав (10 хв)
+    await env.MENU.put(`ask:${chat}:${cq.from?.id}`, JSON.stringify({ plat: m[1], mid: sent?.result?.message_id }),
+      { expirationTtl: 600 });
   } else if ((m = /^rep:(?:([a-z_]+):)?(\d+)$/.exec(data))) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде приблизно за хвилину" });
     await setMenu(env, chat, mid, mainKb(), false);
@@ -143,6 +146,19 @@ async function onMessage(env, msg) {
   if (env.CHAT_ID && String(chat) !== String(env.CHAT_ID)) return;
   const text = (msg.text || "").trim();
   const reply = msg.reply_to_message;
+  // число від людини, якій щойно поставили питання «за скільки днів» (Reply не обов'язковий)
+  const num = /^(\d{1,3})\s*$/.exec(text);
+  if (num && msg.from?.id) {
+    const key = `ask:${chat}:${msg.from.id}`;
+    const raw = await env.MENU.get(key);
+    if (raw) {
+      const st = JSON.parse(raw);
+      await env.MENU.delete(key);
+      if (st.mid) await tg(env, "deleteMessage", { chat_id: chat, message_id: st.mid });
+      await order(env, chat, st.plat, Math.max(1, Math.min(90, +num[1])), msg.from);
+      return;
+    }
+  }
   // відповідь числом на «✏️ … за скільки днів …»
   if (reply?.from?.is_bot) {
     const plat = platFromAsk(reply.text);

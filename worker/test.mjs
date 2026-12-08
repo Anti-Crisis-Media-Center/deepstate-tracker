@@ -40,6 +40,16 @@ calls.length = 0;
 await send({ message: { message_id: 8, chat: { id: -100 }, from, text: "14", reply_to_message: { message_id: 99, from: { is_bot: true }, text: ask } } });
 const gh2 = JSON.parse(Buffer.from(calls.find(([u]) => u.includes("github"))[1].inputs.update, "base64").toString());
 assert(gh2.callback_query.data === "rep:all:14", "інший період → GitHub");
+// інший період без Reply (як у гілках Telegram)
+calls.length = 0;
+await send({ callback_query: { id: "6", data: "ask:fb_white", from: { id: 42, first_name: "Павло" }, message: msg } });
+calls.length = 0;
+await send({ message: { message_id: 11, chat: { id: -100 }, from: { id: 42 }, text: "3", message_thread_id: 5 } });
+const gh3 = calls.find(([u]) => u.includes("github"));
+assert(gh3 && JSON.parse(Buffer.from(gh3[1].inputs.update, "base64").toString()).callback_query.data === "rep:fb_white:3", "число без Reply");
+calls.length = 0;
+await send({ message: { message_id: 12, chat: { id: -100 }, from: { id: 42 }, text: "3", message_thread_id: 5 } });
+assert(!calls.some(([u]) => u.includes("github")), "друге число вже не замовляє");
 // чужі повідомлення – нічого
 calls.length = 0;
 await send({ message: { message_id: 9, chat: { id: -100 }, text: "привіт", message_thread_id: 407 } });
