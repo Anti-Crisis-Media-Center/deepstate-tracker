@@ -33,6 +33,32 @@ CHAT = os.getenv("ANALYTICS_CHAT_ID", "").strip() or os.getenv("TELEGRAM_ALERT_C
 THREAD = os.getenv("THREAD_ANALYTICS", "5")
 API = f"https://api.telegram.org/bot{TOK}/"
 BUTTONS = [(1, "Доба"), (3, "3 дні"), (7, "7 днів"), (14, "14 днів"), (30, "30 днів")]
+# Меню «соцмережа → період» (рішення Юлі 3–4.12.2026): рядок на соцмережу, натискання одне – одразу звіт лише про неї.
+# Двокрокове меню (спершу соцмережа, потім період) тут повільне: кожне натискання – окремий запуск на GitHub.
+PLATFORMS = [("fb_yellow", "🟡 Жовта FB"), ("fb_white", "⚪ Біла FB"), ("instagram", "📸 Instagram"),
+             ("threads", "🧵 Threads"), ("tiktok", "🎵 TikTok"), ("youtube", "▶️ YouTube"), ("telegram", "✈️ Telegram")]
+PLAT_KEYS = {k for k, _ in PLATFORMS}
+
+
+def keyboard() -> dict:
+    rows = [[{"text": f"{name} · доба", "callback_data": f"rep:{key}:1"},
+             {"text": "7 днів", "callback_data": f"rep:{key}:7"},
+             {"text": "30 днів", "callback_data": f"rep:{key}:30"}] for key, name in PLATFORMS]
+    rows.append([{"text": "📊 Усе: доба" if d == 1 else t, "callback_data": f"rep:{d}"} for d, t in BUTTONS])
+    return {"inline_keyboard": rows}
+
+
+def job_key(job: str) -> str:
+    """«all:7» → «7» (так повний звіт записано в .analytics_last.json), «fb_white:1» → без змін."""
+    plat, d = job.split(":")
+    return d if plat == "all" else job
+
+
+def job_label(job: str) -> str:
+    plat, d = job.split(":")
+    per = "добу" if d == "1" else f"{d} дн."
+    name = dict(PLATFORMS).get(plat)
+    return f"{name} за {per}" if name else f"звіт за {per}"
 
 
 BTN_MSGS: list[int] = []   # id повідомлення з кнопками, під яким натиснули (щоб потім перенести кнопки вниз)
@@ -60,15 +86,16 @@ def remove_old_buttons() -> None:
 
 
 def setup() -> None:
-    kb = {"inline_keyboard": [[{"text": t, "callback_data": f"rep:{d}"} for d, t in BUTTONS]]}
-    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=kb, parse_mode="HTML",
+    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(), parse_mode="HTML",
            text="📊 <b>Аналітика соцмереж АКМЦ</b>\n\n"
                 "Щопонеділка о 10:00 сюди сам приходить звіт за тиждень: Telegram, Facebook, Instagram, "
                 "Threads, TikTok і обидва YouTube-канали – охоплення, підписники, топ-дописи. "
                 "У дужках – зміна до попереднього такого самого періоду.\n\n"
-                "<b>Звіт на вимогу</b> – натисніть, за який період (рахується від цієї хвилини назад). "
-                "Інший період – напишіть <code>/report</code>, пробіл і кількість днів (від 1 до 90), "
-                "наприклад <code>/report 5</code>. Звіт приходить через 2–5 хвилин, видно, хто замовив.\n"
+                "<b>Звіт на вимогу</b> – оберіть свою соцмережу й період: прийде звіт лише про неї. "
+                "Нижній рядок «Усе» – повний звіт, кожна соцмережа окремим повідомленням. "
+                "Період рахується від цієї хвилини назад. Інший період – напишіть <code>/report</code>, пробіл "
+                "і кількість днів (від 1 до 90), наприклад <code>/report 5</code>. Звіт приходить через 2–5 хвилин, "
+                "видно, хто замовив.\n"
                 "Після кожного звіту кнопки є й унизу гілки. Кнопки зникли – напишіть сюди <code>/start</code>.\n\n"
                 "<i>Докладно – «06 Аналітика» в папці «00 Автоматизація АКМЦ – інструкції» на Google Диску АКМЦ.</i>")
     print("Кнопки:", "опубліковано" if r.get("ok") else r)
@@ -107,9 +134,8 @@ def move_buttons_down(prep_ids: list[int]) -> None:
     prev = _short_get()
     if prev:
         tg("deleteMessage", chat_id=CHAT, message_id=prev)
-    kb = {"inline_keyboard": [[{"text": t, "callback_data": f"rep:{d}"} for d, t in BUTTONS]]}
-    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=kb,
-           disable_notification=True, text="Звіт на вимогу:")
+    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(),
+           disable_notification=True, text="Звіт на вимогу – соцмережа й період:")
     print("Короткі кнопки:", "опубліковано" if r.get("ok") else r)
     if r.get("ok"):
         _short_set(r["result"]["message_id"])
@@ -147,15 +173,15 @@ def recent_reports(minutes: int = 10) -> dict:
 
 
 RESTORE = False   # хтось написав /start — опублікувати кнопки заново
-WHO: dict[int, str] = {}   # днів → хто замовив звіт (видно в гілці «Аналітика», з 25.11.2026)
+WHO: dict[str, str] = {}   # «соцмережа:днів» → хто замовив звіт (видно в гілці «Аналітика», з 25.11.2026)
 
 
 def _name(u: dict) -> str:
     return " ".join(x for x in [(u or {}).get("first_name", ""), (u or {}).get("last_name", "")] if x).strip() or "хтось"
 
 
-def collect() -> list[int]:
-    """Забирає нові запити; повертає список днів (без повторів, до 3 звітів за раз)."""
+def collect() -> list[str]:
+    """Забирає нові запити; повертає список «соцмережа:днів» («all:7» – повний), без повторів, до 3 за раз."""
     res = updates_from_env()
     if res is None:   # запасний шлях без Make (працює, лише поки вебхук не встановлено)
         upd = tg("getUpdates", timeout=0, allowed_updates=["message", "callback_query"])
@@ -165,20 +191,22 @@ def collect() -> list[int]:
         res = upd.get("result", [])
         if res:   # підтверджуємо отримане, щоб не обробити вдруге
             tg("getUpdates", offset=res[-1]["update_id"] + 1, timeout=0)
-    days: list[int] = []
+    days: list[str] = []
     for u in res:
         cq = u.get("callback_query")
         if cq:
             msg = cq.get("message") or {}
             if str(msg.get("chat", {}).get("id")) != CHAT:
                 continue
-            m = re.match(r"rep:(\d+)$", cq.get("data", ""))
+            m = re.match(r"rep:(?:([a-z_]+):)?(\d+)$", cq.get("data", ""))
             if msg.get("message_id"):
                 BTN_MSGS.append(int(msg["message_id"]))
             tg("answerCallbackQuery", callback_query_id=cq["id"], text="Прийнято, звіт буде за кілька хвилин")
             if m:
-                days.append(int(m.group(1)))
-                WHO.setdefault(max(1, min(90, int(m.group(1)))), _name(cq.get("from")))
+                plat = m.group(1) if m.group(1) in PLAT_KEYS else "all"
+                job = f"{plat}:{max(1, min(90, int(m.group(2))))}"
+                days.append(job)
+                WHO.setdefault(job, _name(cq.get("from")))
             continue
         msg = u.get("message") or {}
         if str(msg.get("chat", {}).get("id")) != CHAT:
@@ -193,11 +221,11 @@ def collect() -> list[int]:
         m = re.match(r"^/report(?:@\w+)?\s+(\d+)", text) or (
             re.match(r"^(\d+)", text) if (msg.get("reply_to_message") or {}).get("from", {}).get("is_bot") else None)
         if m:
-            days.append(int(m.group(1)))
-            WHO.setdefault(max(1, min(90, int(m.group(1)))), _name(msg.get("from")))
+            job = f"all:{max(1, min(90, int(m.group(1))))}"
+            days.append(job)
+            WHO.setdefault(job, _name(msg.get("from")))
     out = []
     for d in days:
-        d = max(1, min(90, d))
         if d not in out:
             out.append(d)
     return out[:3]
@@ -221,18 +249,16 @@ if __name__ == "__main__":
         setup()
     fresh = recent_reports()
     for d in list(days):   # той самий звіт уже готували менше ніж 10 хв тому — показуємо його (12.11.2026)
-        if str(d) in fresh:
-            ts, mid = fresh[str(d)]
-            per = "добу" if d == 1 else f"{d} дн."
+        if job_key(d) in fresh:
+            ts, mid = fresh[job_key(d)]
             at = datetime.fromtimestamp(ts, ZoneInfo("Europe/Kyiv")).strftime("%H:%M")
             tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), disable_notification=True,
-               text=f"👆 Звіт за {per} уже готували о {at} — ось він. Новий можна замовити через 10 хв.",
+               text=f"👆 {job_label(d)[0].upper() + job_label(d)[1:]} уже готували о {at} — ось. Новий можна замовити через 10 хв.",
                reply_parameters={"message_id": mid, "allow_sending_without_reply": True})
             days.remove(d)
     prep: list[int] = []
     for d in days:
-        per = "добу" if d == 1 else f"{d} дн."
-        r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), text=f"⏳ Готую звіт за {per}…\n👤 Замовлення: {WHO.get(d, 'хтось')}",
+        r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), text=f"⏳ Готую: {job_label(d)}…\n👤 Замовлення: {WHO.get(d, 'хтось')}",
                disable_notification=True)
         if r.get("ok"):
             prep.append(r["result"]["message_id"])
@@ -245,4 +271,4 @@ if __name__ == "__main__":
             fh.write(f"prep={' '.join(map(str, prep))}\n")
             # хто замовив — у сам звіт (26.11.2026): повідомлення «⏳ Готую…» після звіту видаляється
             clean = {d: re.sub(r"[;=\r\n]", " ", WHO.get(d, "")) for d in days}
-            fh.write("who=" + ";".join(f"{d}={clean[d]}" for d in days) + "\n")
+            fh.write("who=" + ";".join(f"{job_key(d)}={clean[d]}" for d in days) + "\n")
