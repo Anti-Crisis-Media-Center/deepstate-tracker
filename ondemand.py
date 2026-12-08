@@ -72,12 +72,21 @@ def tg(method: str, **data) -> dict:
 
 
 def remove_old_buttons() -> None:
-    """Перед новими кнопками прибрати старі (закріплене повідомлення цього бота з кнопками),
-    щоб у гілці не було двох наборів (25.11.2026)."""
+    """Перед новими кнопками прибрати старі, щоб у гілці не було двох наборів (25.11.2026).
+    8.12.2026: бот пам'ятає номер свого меню (ключ "menu_msg" у .analytics_last.json) – знаходить його,
+    навіть якщо в інших гілках Суперчату потім щось закріпили. Запасний шлях – останнє закріплене в групі."""
+    ids = []
+    saved = _state_get("menu_msg")
+    if saved:
+        ids.append(saved)
     pin = (tg("getChat", chat_id=CHAT).get("result") or {}).get("pinned_message") or {}
     me = (tg("getMe").get("result") or {}).get("id")
     if pin.get("reply_markup") and me and (pin.get("from") or {}).get("id") == me:
-        tg("deleteMessage", chat_id=CHAT, message_id=pin["message_id"])
+        ids.append(pin["message_id"])
+    for mid in dict.fromkeys(ids):
+        r = tg("deleteMessage", chat_id=CHAT, message_id=mid)
+        print(f"Старе меню {mid}:", "видалено" if r.get("ok") else r.get("description", r))
+    _state_set("menu_msg", 0)
 
 
 MENU_TEXT = ("<b>Аналітика – охоплення й підписники соцмереж АКМЦ</b>\n\n"
@@ -103,28 +112,37 @@ def setup() -> None:
     print("Кнопки:", "опубліковано" if r.get("ok") else r)
     if r.get("ok"):
         tg("pinChatMessage", chat_id=CHAT, message_id=r["result"]["message_id"], disable_notification=True)
+        _state_set("menu_msg", r["result"]["message_id"])
 
 
 SHORT_FILE = ".analytics_last.json"   # той самий файл, що зберігає кеш GitHub Actions; ключ "short_btn"
 
 
-def _short_get() -> int | None:
+def _state_get(key: str) -> int | None:
     try:
-        return int(json.load(open(SHORT_FILE)).get("short_btn") or 0) or None
+        return int(json.load(open(SHORT_FILE)).get(key) or 0) or None
     except Exception:  # noqa: BLE001
         return None
 
 
-def _short_set(mid: int) -> None:
+def _state_set(key: str, mid: int) -> None:
     try:
         try:
             data = json.load(open(SHORT_FILE))
         except Exception:  # noqa: BLE001
             data = {}
-        data["short_btn"] = mid
+        data[key] = mid
         json.dump(data, open(SHORT_FILE, "w"))
     except Exception as e:  # noqa: BLE001
-        print("Не вдалося запам'ятати короткі кнопки:", e)
+        print(f"Не вдалося запам'ятати {key}:", e)
+
+
+def _short_get() -> int | None:
+    return _state_get("short_btn")
+
+
+def _short_set(mid: int) -> None:
+    _state_set("short_btn", mid)
 
 
 def move_buttons_down(prep_ids: list[int]) -> None:

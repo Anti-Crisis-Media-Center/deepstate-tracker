@@ -10,8 +10,9 @@ on:
         description: "Опублікувати й закріпити меню заново"
         type: boolean
         default: true
-concurrency:
-  group: analytics-worker
+concurrency:   # той самий порядок і кеш, що в «Аналітика на вимогу» (номер меню в .analytics_last.json)
+  group: analytics-ondemand
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -73,6 +74,12 @@ jobs:
         if: inputs.menu
         with:
           python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        if: inputs.menu
+        with:
+          path: .analytics_last.json
+          key: analytics-last-${{ github.run_id }}
+          restore-keys: analytics-last-
       - name: Опублікувати й закріпити меню
         if: inputs.menu
         env:
@@ -81,3 +88,8 @@ jobs:
           TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
           SETUP: "1"
         run: pip install -q requests && python ondemand.py
+      - if: inputs.menu && hashFiles('.analytics_last.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .analytics_last.json
+          key: analytics-last-${{ github.run_id }}
