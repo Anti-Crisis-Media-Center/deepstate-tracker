@@ -32,7 +32,7 @@ TOK = os.getenv("ANALYTICS_BOT_TOKEN", "").strip()
 CHAT = os.getenv("ANALYTICS_CHAT_ID", "").strip() or os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
 THREAD = os.getenv("THREAD_ANALYTICS", "5")
 API = f"https://api.telegram.org/bot{TOK}/"
-BUTTONS = [(1, "Доба"), (3, "3 дні"), (7, "7 днів"), (14, "14 днів"), (30, "30 днів")]
+BUTTONS = [(1, "Доба"), (7, "7 днів"), (30, "30 днів")]   # 8.12.2026: як у соцмереж; 3 і 14 днів – через «Інший період»
 # Меню «соцмережа → період» (рішення Юлі 3–4.12.2026): рядок на соцмережу, натискання одне – одразу звіт лише про неї.
 # Двокрокове меню (спершу соцмережа, потім період) тут повільне: кожне натискання – окремий запуск на GitHub.
 PLATFORMS = [("fb_yellow", "🟡 Жовта FB"), ("fb_white", "⚪ Біла FB"), ("instagram", "📸 Instagram"),
@@ -44,7 +44,8 @@ def keyboard() -> dict:
     rows = [[{"text": f"{name} · доба", "callback_data": f"rep:{key}:1"},
              {"text": "7 днів", "callback_data": f"rep:{key}:7"},
              {"text": "30 днів", "callback_data": f"rep:{key}:30"}] for key, name in PLATFORMS]
-    rows.append([{"text": "📊 Усе: доба" if d == 1 else t, "callback_data": f"rep:{d}"} for d, t in BUTTONS])
+    rows.append([{"text": "📊 Усе · доба" if d == 1 else t, "callback_data": f"rep:{d}"} for d, t in BUTTONS])
+    rows.append([{"text": "✏️ Інший період (усі соцмережі)", "callback_data": "ask"}])   # 8.12.2026
     return {"inline_keyboard": rows}
 
 
@@ -93,8 +94,8 @@ def setup() -> None:
                 "📥 Що приходить у цю гілку – щопонеділка о 10:00 звіт за тиждень. Звіт на вимогу – кнопками нижче, "
                 "приходить за 2–5 хвилин, видно, хто замовив.\n\n"
                 "✅ Що робити – оберіть свою соцмережу й період: прийде звіт лише про неї. «Усе» – повний звіт, "
-                "кожна соцмережа окремим повідомленням. Інший період – напишіть <code>/report</code>, пробіл і кількість "
-                "днів (1–90), наприклад <code>/report 5</code>. Кнопки зникли – напишіть сюди <code>/start</code>.\n\n"
+                "кожна соцмережа окремим повідомленням. Інший період – «✏️ Інший період»: бот спитає, за скільки днів (1–90). "
+                "Кнопки зникли – напишіть сюди <code>/start</code>.\n\n"
                 "📄 Докладна інструкція – «06 Аналітика – щотижневий звіт і YouTube»:\n"
                 "https://docs.google.com/document/d/1wYz3L-i1epbqqXegDXzSZL1_r19n77pn5a332NBSDEE/edit")
     print("Кнопки:", "опубліковано" if r.get("ok") else r)
@@ -196,6 +197,13 @@ def collect() -> list[str]:
         if cq:
             msg = cq.get("message") or {}
             if str(msg.get("chat", {}).get("id")) != CHAT:
+                continue
+            if cq.get("data") == "ask":   # 8.12.2026: «✏️ Інший період» – бот питає кількість днів
+                tg("answerCallbackQuery", callback_query_id=cq["id"])
+                tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), disable_notification=True,
+                   text=f"✏️ {_name(cq.get('from'))}, за скільки днів зробити звіт (усі соцмережі)? "
+                        "Напишіть число від 1 до 90 у відповідь на це повідомлення.",
+                   reply_markup={"force_reply": True, "selective": True, "input_field_placeholder": "Напр. 14"})
                 continue
             m = re.match(r"rep:(?:([a-z_]+):)?(\d+)$", cq.get("data", ""))
             if msg.get("message_id"):
