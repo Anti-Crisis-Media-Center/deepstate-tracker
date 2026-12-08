@@ -137,7 +137,9 @@ def move_buttons_down(prep_ids: list[int]) -> None:
     if prev:
         tg("deleteMessage", chat_id=CHAT, message_id=prev)
     # 8.12.2026 (Юля): після звіту кнопка «📊 Замовити звіт» знову внизу гілки (меню гортає «прийомна» Cloudflare)
-    r = send_menu(silent=True)   # 8.12.2026 (Юля): унизу – повна інструкція з кнопкою, як у закріпленому
+    # 8.12.2026 (Юля): унизу – коротке повідомлення з кнопкою (повна інструкція лише в закріпленому)
+    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(),
+           disable_notification=True, text="📊 Звіти соцмереж – оберіть соцмережу й період:")
     print("Кнопка внизу:", "опубліковано" if r.get("ok") else r)
     if r.get("ok"):
         _short_set(r["result"]["message_id"])
