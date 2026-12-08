@@ -97,6 +97,14 @@ def short(text: str, n: int = 60) -> str:
     return html.escape(t[:n] + ("…" if len(t) > n else "")) or "(без тексту)"
 
 
+def post_name(p: dict, n: int = 60) -> str:
+    """Назва допису у звіті. 8.12.2026 (Юля): допис без підпису видно одразу – сигнал його відредагувати."""
+    video = p.get("reel") or p.get("kind") == "video"
+    if not " ".join((p.get("text") or "").split()):
+        return "🎬 відео без підпису" if video else "🖼 допис без підпису"
+    return ("🎬 Reels: " if p.get("reel") else "") + short(p.get("text"), n)
+
+
 def is_deepstate(text: str) -> bool:
     # 25.11.2026: дописи DeepState починаються не лише з «DeepState: …», а й з «Тиждень на мапі DeepState»,
     # з хвилі 2 – «Донеччина на мапі DeepState»; раніше такі рахувалися як «інші дописи»
@@ -459,7 +467,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
             val += f", переходи: {fmt(p['lclicks'])}"
         if p.get("kind"):
             val += f" · {_kind_label(p)}"
-        name = ("🎬 Reels: " if p.get("reel") else "") + short(p["text"])
+        name = post_name(p)
         lines.append(f"{i}. <a href=\"{p['url']}\">{name}</a> — {val}" if p.get("url") else f"{i}. {name} — {val}")
     in_rubric = set()
     for label, test in RUBRICS:
@@ -580,7 +588,7 @@ def _gain_lines(d: dict) -> list[str]:
                 extra.append(f"опубл. {c:%d.%m}")
         except Exception:  # noqa: BLE001
             pass
-        name = short(p.get("text"), 50)
+        name = post_name(p, 50)
         link = f"<a href=\"{p['url']}\">{name}</a>" if p.get("url") else name
         out.append(f"{i}. {link} – +{fmt(p['gain'])}" + (f" ({', '.join(extra)})" if extra else ""))
     total = sum(p["gain"] for p in items)
