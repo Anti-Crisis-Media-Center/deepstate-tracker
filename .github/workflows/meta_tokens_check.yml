@@ -1,0 +1,41 @@
+name: Службове — перевірка ключів Meta (без показу ключів)
+
+# 8.12.2026: чий ключ, тип, строк, права, доступ до білої й жовтої. Звіт – data/meta_tokens_check.txt.
+# Запуск: Actions → цей workflow → Run workflow (або зміна meta_tokens_check.py).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "meta_tokens_check.py"
+      - ".github/workflows/meta_tokens_check.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Перевірити ключі
+        continue-on-error: true
+        env:
+          FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
+        run: python meta_tokens_check.py
+      - name: Зберегти звіт
+        run: |
+          git config user.name "deepstate-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/meta_tokens_check.txt
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Службове: звіт перевірки ключів Meta"
+          git pull --rebase
+          git push
