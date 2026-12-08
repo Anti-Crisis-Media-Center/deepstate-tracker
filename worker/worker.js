@@ -128,7 +128,7 @@ async function onCallback(env, cq) {
       text: askText(who(cq.from), m[1]),
       reply_markup: { force_reply: true, selective: true, input_field_placeholder: "Напр. 14" } });
   } else if ((m = /^rep:(?:([a-z_]+):)?(\d+)$/.exec(data))) {
-    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде за 2–5 хвилин" });
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде приблизно за хвилину" });
     await setMenu(env, chat, mid, mainKb(), false);
     await order(env, chat, m[1] || "all", Math.max(1, Math.min(90, +m[2])), cq.from);
   } else {
