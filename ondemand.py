@@ -80,9 +80,7 @@ def remove_old_buttons() -> None:
         tg("deleteMessage", chat_id=CHAT, message_id=pin["message_id"])
 
 
-def setup() -> None:
-    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(), parse_mode="HTML", disable_web_page_preview=True,
-           text="<b>Аналітика – охоплення й підписники соцмереж АКМЦ</b>\n\n"
+MENU_TEXT = ("<b>Аналітика – охоплення й підписники соцмереж АКМЦ</b>\n\n"
                 "🤖 Що робить – збирає охоплення, підписників і топ-дописи з Telegram, жовтої й білої FB, "
                 "Instagram, Threads, TikTok і YouTube. У дужках – зміна до попереднього такого самого періоду.\n\n"
                 "📥 Що приходить у цю гілку – щопонеділка о 10:00 звіт за тиждень. Звіт на вимогу приходить "
@@ -92,6 +90,16 @@ def setup() -> None:
                 "меню саме повертається на початок за хвилину. Кнопка зникла – напишіть сюди <code>/start</code>.\n\n"
                 "📄 Докладна інструкція – «06 Аналітика – щотижневий звіт і YouTube»:\n"
                 "https://docs.google.com/document/d/1wYz3L-i1epbqqXegDXzSZL1_r19n77pn5a332NBSDEE/edit")
+
+
+def send_menu(silent: bool = False) -> dict:
+    """Повідомлення-інструкція з кнопкою «📊 Замовити звіт»."""
+    return tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(), parse_mode="HTML",
+              disable_web_page_preview=True, disable_notification=silent, text=MENU_TEXT)
+
+
+def setup() -> None:
+    r = send_menu()
     print("Кнопки:", "опубліковано" if r.get("ok") else r)
     if r.get("ok"):
         tg("pinChatMessage", chat_id=CHAT, message_id=r["result"]["message_id"], disable_notification=True)
@@ -129,8 +137,7 @@ def move_buttons_down(prep_ids: list[int]) -> None:
     if prev:
         tg("deleteMessage", chat_id=CHAT, message_id=prev)
     # 8.12.2026 (Юля): після звіту кнопка «📊 Замовити звіт» знову внизу гілки (меню гортає «прийомна» Cloudflare)
-    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(),
-           disable_notification=True, text="Ще звіт:")
+    r = send_menu(silent=True)   # 8.12.2026 (Юля): унизу – повна інструкція з кнопкою, як у закріпленому
     print("Кнопка внизу:", "опубліковано" if r.get("ok") else r)
     if r.get("ok"):
         _short_set(r["result"]["message_id"])
