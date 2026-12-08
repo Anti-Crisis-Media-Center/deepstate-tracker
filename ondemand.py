@@ -126,9 +126,14 @@ def move_buttons_down(prep_ids: list[int]) -> None:
     for pid in prep_ids:
         tg("deleteMessage", chat_id=CHAT, message_id=pid)
     prev = _short_get()
-    if prev:   # 8.12.2026: короткі кнопки внизу більше не ставимо – меню одне, закріплене; старі прибираємо
+    if prev:
         tg("deleteMessage", chat_id=CHAT, message_id=prev)
-        _short_set(0)
+    # 8.12.2026 (Юля): після звіту кнопка «📊 Замовити звіт» знову внизу гілки (меню гортає «прийомна» Cloudflare)
+    r = tg("sendMessage", chat_id=CHAT, message_thread_id=int(THREAD), reply_markup=keyboard(),
+           disable_notification=True, text="Ще звіт:")
+    print("Кнопка внизу:", "опубліковано" if r.get("ok") else r)
+    if r.get("ok"):
+        _short_set(r["result"]["message_id"])
 
 
 def set_webhook(url: str) -> None:
