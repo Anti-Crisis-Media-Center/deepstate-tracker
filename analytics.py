@@ -441,6 +441,9 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     if not d:
         return [f"<b>{title}</b>: дані недоступні", ""]
     lines = [f"<b>{title}</b>"]
+    # 8.12.2026 (Юля): Threads і TikTok віддають перегляди, а не охоплення – так і підписуємо
+    views = reach_word.startswith("Перегляд")
+    unit, avg_word, one_word = ("перегл.", "середні перегляди", "перегляди") if views else ("охопл.", "середнє охоплення", "охоплення")
     if d.get("reach") is not None:
         lbl = f" {d['reach_label']}" if d.get("reach_label") else ""   # «Охоплення сторінки за 12.11: …»
         lines.append(f"{reach_word}{lbl}: {fmt(d['reach'])}{delta(d.get('reach'), d.get('reach_prev'), BASE7)}")
@@ -460,7 +463,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     key = (lambda p: p["reach"] or 0) if any(p["reach"] for p in posts) else (lambda p: p["eng"])
     top = sorted(posts, key=key, reverse=True)[:3]
     for i, p in enumerate(top, 1):
-        val = f"{fmt(p['reach'])} охопл." if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
+        val = f"{fmt(p['reach'])} {unit}" if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
         if p.get("comm"):
             val += f", коментарі: {fmt(p['comm'])}"
         if p.get("lclicks") and p.get("kind") in ("text", "preview"):
@@ -476,7 +479,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
             continue
         in_rubric.update(id(p) for p in rp)
         avg = sum((p["reach"] or 0) for p in rp) / len(rp)
-        lines.append(f"{label}: {len(rp)} доп., {'охоплення' if len(rp) == 1 else 'середнє охоплення'} {fmt(avg)}"
+        lines.append(f"{label}: {len(rp)} доп., {one_word if len(rp) == 1 else avg_word} {fmt(avg)}"
                      + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in rp))}" if any("comm" in p for p in rp) else "")
                      # тест Б: як подано посилання (без / в тексті / в коментарі) – видно з самого рядка
                      + ("".join(f" · {_kind_label(p)}" for p in rp if p.get("kind"))
@@ -485,7 +488,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         others = [p for p in posts if id(p) not in in_rubric]
         if others:
             avg_o = sum((p["reach"] or 0) for p in others) / len(others)
-            lines.append(f"📰 Інші дописи: {len(others)}, середнє охоплення {fmt(avg_o)}")
+            lines.append(f"📰 Інші дописи: {len(others)}, {avg_word} {fmt(avg_o)}")
     lines += _index_lines(posts)
     lines += _format_lines(posts, in_rubric)
     return lines + [""]
@@ -634,7 +637,8 @@ def _footer() -> str:
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
-    parts = [f"Охоплення — за {per}, {cmp_}".rstrip(".") + "."]
+    word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри"}.get(ONLY, "Охоплення")
+    parts = [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
                      "(одразу чи пізніше за 15 хв), відео, без посилання.")
@@ -644,7 +648,8 @@ def _footer() -> str:
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("«Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.")
     if ONLY in ("all", "fb_yellow", "fb_white", "instagram", "threads"):
-        parts.append("Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів "
+        parts.append(("Перегляди в Threads і TikTok – це перегляди, а не охоплення. " if ONLY == "all" else "")
+                     + "Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів "
                      "майданчика; залученість – реакції, коментарі й поширення на 100 охоплених.")
     if ONLY == "youtube":
         parts.append("Канали від 1 000 підписників YouTube показує округлено – точна зміна є в YouTube Studio.")

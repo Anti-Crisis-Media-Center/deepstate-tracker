@@ -64,6 +64,13 @@ jobs:
           REFRESH_OLD: "1"
           PREP_IDS: ""
         run: python ondemand.py
+      # 8.12.2026: щотижнева перевірка кнопок (Cloudflare) – збій пише в гілку «Помилки»
+      - if: always() && !inputs.dry_run
+        env:
+          ANALYTICS_BOT_TOKEN: ${{ secrets.ANALYTICS_BOT_TOKEN }}
+          ANALYTICS_CHAT_ID: ${{ secrets.ANALYTICS_CHAT_ID }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+        run: python worker_check.py
       - if: always() && hashFiles('.analytics_last.json') != ''
         uses: actions/cache/save@v4
         with:
