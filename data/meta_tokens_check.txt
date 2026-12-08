@@ -1,0 +1,21 @@
+Перевірка ключів Meta – 08.12.2026 10:14 UTC. Самі ключі не показуються.
+
+=== FACEBOOK_PAGE_TOKEN (біла, жовта, Instagram; копія – у memorial-bot) ===
+Тип: SYSTEM_USER  |  дійсний: True  |  застосунок: ACMC DeepState bot (id 3814172075400728)
+Спливає: НІКОЛИ (безстроковий)
+Доступ до даних спливає: НІКОЛИ (безстроковий)
+Права: instagram_basic, instagram_content_publish, instagram_manage_insights, pages_manage_engagement, pages_manage_posts, pages_read_engagement, pages_read_user_content, pages_show_list, public_profile, read_insights
+Від чийого імені: ACMC DeepState bot (id 122104296903534797)
+Бізнес-портфоліо цього користувача: (#100) Missing Permission
+Сторінки, до яких є доступ:
+  • Антикризовий медіа-центр. У фокусі (id 111460408546782): MANAGE, CREATE_CONTENT, MODERATE, MESSAGING, ADVERTISE, ANALYZE, MANAGE_LEADS, VIEW_MONETIZATION_INSIGHTS
+  • Антикризовий медіа-центр (id 414302258746592): MODERATE, ANALYZE, CREATE_CONTENT
+біла «У фокусі»: ПОМИЛКА – (#200) Requires business_management permission to manage the object
+жовта «Антикризовий медіа-центр»: ПОМИЛКА – (#200) Requires business_management permission to manage the object
+
+=== THREADS_TOKEN ===
+Акаунт: @acmc.ua (id 28940537098907127)
+Строк: ~60 днів від останнього продовження; бот продовжує його сам щотижня (потрібен GH_ADMIN_TOKEN нижче).
+
+=== GH_ADMIN_TOKEN (автозбереження продовженого ключа Threads) ===
+Власник: volodchenkoyuliya  |  спливає: 2027-11-06 22:00:00 UTC
