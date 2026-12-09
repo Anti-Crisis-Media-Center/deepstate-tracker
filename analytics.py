@@ -645,7 +645,7 @@ def _platform_blocks() -> list[tuple[str, callable]]:
         blocks.append(("youtube", lambda: youtube_api.sections(SINCE, log) or ["<b>YouTube</b>: дані недоступні", ""]))
     # 9.12.2026: сайт – з Google Analytics (повні дні), лише коли є ключ Google
     if os.getenv("GOOGLE_SA_JSON", "").strip():
-        blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log, title=(ONLY == "all"))))
+        blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log, show_title=(ONLY == "all"))))
         blocks.append(("site_traffic", lambda: ga4.site_section(DAYS, fmt, delta, log, part="traffic")))
         blocks.append(("site_content", lambda: ga4.site_section(DAYS, fmt, delta, log, part="content")))
         blocks.append(("site_audience", lambda: ga4.audience_section(DAYS, fmt, log)))
