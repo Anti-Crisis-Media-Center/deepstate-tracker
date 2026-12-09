@@ -262,6 +262,170 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[s
     return out
 
 
+# ---- «👥 Аудиторія» (9.12.2026, запит Тані: поведінка, інтереси, хто читає) ----
+# Усе рахуємо за «залученими» відвідуваннями (GA4: ≥10 с, або 2+ сторінки, або дія) – боти майже не взаємодіють,
+# тож китайські/сінгапурські «відвідувачі» тут відпадають самі. Окуповані міста не показуємо (політика АКМЦ).
+OCCUPIED_CITIES = {"Donetsk", "Luhansk", "Mariupol", "Makiivka", "Horlivka", "Yenakiieve", "Alchevsk", "Khartsyzk",
+                   "Sievierodonetsk", "Severodonetsk", "Lysychansk", "Rubizhne", "Bakhmut", "Avdiivka", "Debaltseve",
+                   "Melitopol", "Berdiansk", "Berdyansk", "Simferopol", "Sevastopol", "Kerch", "Yalta", "Yevpatoria",
+                   "Krasnyi Luch", "Antratsyt", "Sverdlovsk", "Stakhanov", "Kadiivka", "Snizhne", "Torez", "Shakhtarsk",
+                   "Khrestivka", "Chystiakove", "Volnovakha", "Starobilsk", "Krasnodon", "Sorokyne", "Dovzhansk"}
+CITY_UA = {"Kyiv": "Київ", "Dnipro": "Дніпро", "Lviv": "Львів", "Kharkiv": "Харків", "Odesa": "Одеса",
+           "Poltava": "Полтава", "Vinnytsia": "Вінниця", "Cherkasy": "Черкаси", "Zaporizhzhia": "Запоріжжя",
+           "Kramatorsk": "Краматорськ", "Sloviansk": "Слов'янськ", "Kropyvnytskyi": "Кропивницький",
+           "Kryvyi Rih": "Кривий Ріг", "Ivano-Frankivsk": "Івано-Франківськ", "Ternopil": "Тернопіль",
+           "Khmelnytskyi": "Хмельницький", "Rivne": "Рівне", "Lutsk": "Луцьк", "Zhytomyr": "Житомир",
+           "Chernivtsi": "Чернівці", "Uzhhorod": "Ужгород", "Sumy": "Суми", "Chernihiv": "Чернігів",
+           "Mykolaiv": "Миколаїв", "Kherson": "Херсон", "Bila Tserkva": "Біла Церква", "Kremenchuk": "Кременчук",
+           "Kamianske": "Кам'янське", "Pavlohrad": "Павлоград", "Druzhkivka": "Дружківка", "Brovary": "Бровари",
+           "Irpin": "Ірпінь", "Bucha": "Буча", "Oleksandriia": "Олександрія", "Kostiantynivka": "Костянтинівка",
+           "Warsaw": "Варшава", "Berlin": "Берлін", "Prague": "Прага", "London": "Лондон", "Krakow": "Краків",
+           "Wroclaw": "Вроцлав", "Vienna": "Відень", "Munich": "Мюнхен", "Hamburg": "Гамбург"}
+COUNTRY_NAMES = dict(COUNTRY_UA, **{"Ukraine": "Україна", "Czechia": "Чехія", "Spain": "Іспанія", "Italy": "Італія",
+                                    "Lithuania": "Литва", "Latvia": "Латвія", "Estonia": "Естонія", "Slovakia": "Словаччина",
+                                    "Austria": "Австрія", "Sweden": "Швеція", "Norway": "Норвегія", "Finland": "Фінляндія",
+                                    "Denmark": "Данія", "Belgium": "Бельгія", "Switzerland": "Швейцарія", "Portugal": "Португалія",
+                                    "Romania": "Румунія", "Moldova": "Молдова", "Hungary": "Угорщина", "Bulgaria": "Болгарія",
+                                    "Israel": "Ізраїль", "Georgia": "Грузія"})
+AGE_UA = {"18-24": "18–24", "25-34": "25–34", "35-44": "35–44", "45-54": "45–54", "55-64": "55–64", "65+": "65+"}
+INTEREST_UA = {
+    "Avid News Readers": "читають багато новин", "Avid Political News Readers": "політичні новини",
+    "Avid Local News Readers": "місцеві новини", "Entertainment News Enthusiasts": "розважальні новини",
+    "Avid Business News Readers": "бізнес-новини", "Avid World News Readers": "світові новини",
+    "Soccer Fans": "футбол", "Sports Fans": "спорт", "Health & Fitness Buffs": "здоров'я і фітнес",
+    "Avid Investors": "інвестиції", "Aspiring Chefs": "кулінарія", "Cooking Enthusiasts": "кулінарія",
+    "Travel Buffs": "подорожі", "Technophiles": "технології", "Shopping Enthusiasts": "покупки",
+    "Pop Music Fans": "поп-музика", "Music Lovers": "музика", "Home Decor Enthusiasts": "домашній декор",
+    "Movie Lovers": "кіно", "TV Lovers": "серіали й ТБ", "Pet Lovers": "домашні тварини",
+    "Do-It-Yourselfers": "зроби сам", "Green Living Enthusiasts": "екологія", "Bookworms": "книжки",
+    "Family-Focused": "сім'я", "Value Shoppers": "економні покупки", "Gamers": "ігри", "Auto Enthusiasts": "авто",
+    "Business Professionals": "бізнес і кар'єра", "Outdoor Enthusiasts": "активний відпочинок",
+    "Fashionistas": "мода", "Beauty Mavens": "краса", "Art & Theater Aficionados": "мистецтво й театр",
+    "Frequently Dines Out": "ресторани", "Fast Food Cravers": "фастфуд", "Gardening Enthusiasts": "садівництво",
+    "Political Junkies": "політика", "Mobile Enthusiasts": "смартфони", "Social Media Enthusiasts": "соцмережі",
+    "Comics & Animation Fans": "комікси й анімація", "Avid Readers": "читання", "Hunters & Shooters": "полювання",
+}
+
+
+def audience_section(days: int, fmt, log=print) -> list[str]:
+    from datetime import date, timedelta
+    try:
+        tok = _token()
+        end = date.today() - timedelta(days=1)
+        start = end - timedelta(days=days - 1)
+        rng = [{"startDate": start.isoformat(), "endDate": end.isoformat()}]
+
+        def rep(dims, metrics, limit=50, order=None, flt=None):
+            body = {"dateRanges": rng, "dimensions": [{"name": d} for d in dims],
+                    "metrics": [{"name": m} for m in metrics], "limit": limit,
+                    "orderBys": [{"metric": {"metricName": order or metrics[0]}, "desc": True}]}
+            if flt:
+                body["dimensionFilter"] = flt
+            return rows(run_report(body, tok))
+        nobot = {"notExpression": _bot_filter()}
+        tot = rep([], ["sessions", "engagedSessions", "userEngagementDuration", "activeUsers"], flt=nobot)
+        nvr = rep(["newVsReturning"], ["engagedSessions", "activeUsers"])
+        dev = rep(["deviceCategory"], ["engagedSessions"])
+        hrs = rep(["hour"], ["engagedSessions"], 24)
+        age = rep(["userAgeBracket"], ["activeUsers"], 10)
+        gen = rep(["userGender"], ["activeUsers"], 5)
+        intr = rep(["brandingInterest"], ["activeUsers"], 40)
+        ctry = rep(["country"], ["engagedSessions"], 15)
+        city = rep(["city", "country"], ["engagedSessions"], 60)
+        art = rep(["pageTitle", "pagePath"], ["screenPageViews", "userEngagementDuration"], 200, flt=nobot)
+    except Exception as e:  # noqa: BLE001
+        log(f"GA4: аудиторія – помилка {e}")
+        return ["Аудиторія: дані тимчасово недоступні", ""]
+    import html as _h
+    per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
+    pct = lambda a, b: round(a / b * 100) if b else 0  # noqa: E731
+    sections: list[tuple[str, list[str]]] = []
+    # 1. поведінка
+    s_, eng, dur, _u = (float(x) for x in tot[0]) if tot else (0, 0, 0, 0)
+    beh = []
+    if s_:
+        beh.append(f"• Зацікавлені відвідування (читали ≥10 с, гортали чи клікали): <b>{fmt(int(eng))}</b> – {pct(eng, s_)}% "
+                   "від усіх без ботів")
+        if eng:
+            sec = dur / eng
+            beh.append(f"• Середній час на сайті в такому відвідуванні: <b>{int(sec // 60)} хв {int(sec % 60)} с</b>")
+    nv = {r[0]: (int(r[1]), int(r[2])) for r in nvr}
+    if nv.get("new") and nv.get("returning"):
+        allu = nv["new"][1] + nv["returning"][1]
+        beh.append(f"• Повертаються: {pct(nv['returning'][1], allu)}% читачів, решта – нові "
+                   "(хто повертається, читає уважніше)")
+    dv = {r[0]: int(r[1]) for r in dev}
+    dall = sum(dv.values())
+    if dall:
+        beh.append(f"• З телефона – {pct(dv.get('mobile', 0), dall)}%, з комп'ютера – {pct(dv.get('desktop', 0), dall)}%")
+    if hrs:
+        hs = sorted(((int(h), int(n)) for h, n in hrs), key=lambda x: -x[1])[:3]
+        beh.append("• Найбільше читають о " + ", ".join(f"{h}:00" for h, _ in sorted(hs)))
+    sections.append(("Як читають", beh))
+    # 2. що дочитують
+    good = []
+    for title, path, views, d in art:
+        v, d = int(views), float(d)
+        if path in ("/",) + tuple(SKIP_PAGES) or v < max(50, days * 5):
+            continue
+        good.append((d / v, title, path, v))
+    good.sort(reverse=True)
+    if good:
+        lines = []
+        for i, (sec, title, path, v) in enumerate(good[:5], 1):
+            t = _clean_title(title)
+            t = t[:60] + ("…" if len(t) > 60 else "")
+            lines.append(f'  {i}. <a href="https://acmc.ua{_h.escape(path)}">{_h.escape(t)}</a> – '
+                         f"{int(sec // 60)} хв {int(sec % 60):02d} с ({fmt(v)} перегл.)")
+        sections.append(("Що читають найдовше (середній час на перегляд)", lines))
+    # 3. звідки
+    geo = []
+    call = sum(int(r[1]) for r in ctry)
+    ua = next((int(r[1]) for r in ctry if r[0] == "Ukraine"), 0)
+    if call:
+        abroad = [(COUNTRY_NAMES.get(c, c), int(n)) for c, n in ctry if c not in ("Ukraine", "(not set)", "Russia")][:5]
+        geo.append(f"• З України – {pct(ua, call)}%, з-за кордону – {100 - pct(ua, call)}%")
+        if abroad:
+            geo.append("• За кордоном найбільше: " + ", ".join(f"{c} {fmt(n)}" for c, n in abroad))
+    cities = [(CITY_UA.get(c, c), int(n)) for c, k, n in city
+              if k == "Ukraine" and c not in OCCUPIED_CITIES and c != "(not set)"][:8]
+    if cities:
+        geo.append("• Міста України: " + ", ".join(f"{c} {fmt(n)}" for c, n in cities))
+    if geo:
+        sections.append(("Звідки читають (зацікавлені відвідування)", geo))
+    # 4. хто
+    who = []
+    known_age = [(a, int(n)) for a, n in age if a in AGE_UA]
+    ka = sum(n for _, n in known_age)
+    if ka:
+        known_age.sort(key=lambda x: list(AGE_UA).index(x[0]))
+        who.append("• Вік: " + ", ".join(f"{AGE_UA[a]} – {pct(n, ka)}%" for a, n in known_age))
+    g = {r[0]: int(r[1]) for r in gen}
+    kg = g.get("female", 0) + g.get("male", 0)
+    if kg:
+        who.append(f"• Жінки – {pct(g.get('female', 0), kg)}%, чоловіки – {pct(g.get('male', 0), kg)}%")
+    if intr:
+        agg: dict[str, int] = {}
+        for name, n in intr:
+            leaf = name.split("/")[-1]
+            ua_name = INTEREST_UA.get(leaf)
+            if ua_name and ua_name not in agg:
+                agg[ua_name] = int(n)
+        top = sorted(agg.items(), key=lambda x: -x[1])[:7]
+        if top:
+            who.append("• Інтереси (за Google): " + ", ".join(n for n, _ in top))
+    if who:
+        allu = sum(int(r[1]) for r in age) or 1
+        who.append(f"<i>Вік, стать та інтереси Google знає лише про ~{pct(ka, allu)}% читачів (тих, хто увійшов у "
+                   "свій Google-акаунт) – це орієнтир, а не точний портрет.</i>")
+        sections.append(("Хто читає", who))
+    out: list[str] = []
+    for i, (title, lines) in enumerate(sections, 1):
+        out += ["", f"<b>{i}. {title}:</b>", ""] + lines
+    out.append("")
+    return out
+
+
 if __name__ == "__main__":
     tok = _token()
     days = int(os.getenv("DAYS", "7"))

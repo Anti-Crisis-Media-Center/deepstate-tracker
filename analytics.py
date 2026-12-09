@@ -612,7 +612,8 @@ def _gain_lines(d: dict) -> list[str]:
 # Порожньо або «all» – повний звіт, але кожна соцмережа окремим повідомленням.
 PLATFORM_NAMES = {"telegram": "Telegram", "fb_yellow": "Жовта FB", "fb_white": "Біла FB", "instagram": "Instagram",
                   "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "site": "Сайт acmc.ua",
-                  "site_traffic": "Сайт acmc.ua – відвідування і джерела", "site_content": "Сайт acmc.ua – що заходить"}
+                  "site_traffic": "Сайт acmc.ua – відвідування і джерела", "site_content": "Сайт acmc.ua – що заходить",
+                  "site_audience": "Сайт acmc.ua – аудиторія"}
 ONLY = os.getenv("ANALYTICS_ONLY", "").strip().lower()
 if ONLY not in PLATFORM_NAMES:
     ONLY = "all"
@@ -637,6 +638,7 @@ def _platform_blocks() -> list[tuple[str, callable]]:
         blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log)))
         blocks.append(("site_traffic", lambda: ga4.site_section(DAYS, fmt, delta, log, part="traffic")))
         blocks.append(("site_content", lambda: ga4.site_section(DAYS, fmt, delta, log, part="content")))
+        blocks.append(("site_audience", lambda: ga4.audience_section(DAYS, fmt, log)))
     return blocks
 
 
@@ -669,6 +671,9 @@ def _footer() -> str:
         if ONLY in ("all", "site", "site_traffic"):
             site_note += (" «Напряму» – переважно Telegram і Viber: вони не передають, звідки прийшов читач; "
                           "боти визначаються приблизно (напряму + з комп'ютера + не з України).")
+        if ONLY == "site_audience":
+            site_note = (f"Сайт – за {_d(_y)}. «Зацікавлені» – відвідування, де читали ≥10 с, гортали або клікали: "
+                         "боти так майже не роблять, тож цифри тут про живих людей. Окуповані міста не показуємо.")
         if ONLY in ("all", "site", "site_content"):
             site_note += (f" ukr.net – теж за {_d(_y)}. Google (пошук, Discover, Google News) – за {_d(_g)}: Search Console "
                           "віддає дані на 2–3 дні пізніше, тож порівнюйте зі «серединою» періоду сайту."

@@ -36,7 +36,7 @@ BUTTONS = [(1, "Доба"), (7, "7 днів"), (30, "30 днів")]   # 8.12.202
 PLATFORMS = [("fb_yellow", "🟡 Жовта FB"), ("fb_white", "⚪ Біла FB"), ("instagram", "📸 Instagram"),
              ("threads", "🧵 Threads"), ("tiktok", "🎵 TikTok"), ("youtube", "▶️ YouTube"), ("telegram", "✈️ Telegram"),
              ("site", "🌐 Сайт – повний звіт"), ("site_traffic", "🌐 Сайт: відвідування і джерела"),
-             ("site_content", "🌐 Сайт: що заходить")]
+             ("site_content", "🌐 Сайт: що заходить"), ("site_audience", "🌐 Сайт: аудиторія")]
 PLAT_KEYS = {k for k, _ in PLATFORMS}
 
 
