@@ -192,7 +192,7 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[s
                 line += (" – деталі нижче, у «Агрегатори і Google»" if part == "full"
                          else " – деталі в «📰 Що заходить»")
             if name.startswith("Напряму") and bots_n:   # боти рахуються лише серед «напряму» – див. _bot_filter
-                line = (f"⚠️ {name} – {fmt(n)} ({round(n / total * 100)}%), з них схожі на ботів ≈ {fmt(bots_n)}; "
+                line = (f"• {name} – {fmt(n)} ({round(n / total * 100)}%), ⚠️ з них схожі на ботів ≈ {fmt(bots_n)}; "
                         f"справжніх ≈ {fmt(max(n - bots_n, 0))}")
             src_lines.append(line)
         sections.append(("Звідки прийшли", src_lines))
@@ -253,7 +253,7 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[s
         sections = [x for x in sections if x[0] in keep]
     out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"] if part == "full" else []
     for i, (title, lines) in enumerate(sections, 1):
-        out += ["", f"<b>{i}. {title}</b>"] + lines
+        out += ["", f"<b>{i}. {title}:</b>", ""] + lines   # 9.12.2026 (Юля): двокрапка й порожній рядок – «щоб око відпочивало»
     out.append("")
     return out
 
