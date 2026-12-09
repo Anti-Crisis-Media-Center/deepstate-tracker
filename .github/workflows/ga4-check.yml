@@ -6,6 +6,9 @@ on:
       days:
         description: "За скільки днів"
         default: "7"
+      page:
+        description: "Сторінка (шлях, напр. /47454-2/) – звідки на неї приходять"
+        default: ""
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -19,4 +22,5 @@ jobs:
       - env:
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
           DAYS: ${{ inputs.days }}
+          PAGE: ${{ inputs.page }}
         run: python ga4.py

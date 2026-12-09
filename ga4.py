@@ -142,6 +142,18 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
 if __name__ == "__main__":
     tok = _token()
     days = int(os.getenv("DAYS", "7"))
+    page = os.getenv("PAGE", "").strip()
+    if page:   # звідки приходять на одну сторінку
+        rng = [{"startDate": f"{days}daysAgo", "endDate": "yesterday"}]
+        for dims in (["sessionSource", "sessionMedium"], ["pageReferrer"], ["deviceCategory", "country"]):
+            r = run_report({"dateRanges": rng, "dimensions": [{"name": d} for d in dims],
+                            "metrics": [{"name": "screenPageViews"}], "limit": 15,
+                            "dimensionFilter": {"filter": {"fieldName": "pagePath", "stringFilter": {"value": page}}},
+                            "orderBys": [{"metric": {"metricName": "screenPageViews"}, "desc": True}]}, tok)
+            print(f"\n{page} за {days} дн. – {' / '.join(dims)}:")
+            for row in rows(r):
+                print("  " + " / ".join(row[:-1]) + f" – {row[-1]}")
+        sys.exit(0)
     rng = [{"startDate": f"{days}daysAgo", "endDate": "yesterday"}]
     tot = run_report({"dateRanges": rng, "metrics": [{"name": "sessions"}, {"name": "totalUsers"},
                                                       {"name": "screenPageViews"}]}, tok)
