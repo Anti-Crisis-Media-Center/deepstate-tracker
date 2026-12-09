@@ -126,7 +126,7 @@ def _clean_title(title: str) -> str:
     return " ".join(title.replace(" - Антикризовий медіа-центр", "").replace(" – Антикризовий медіа-центр", "").split())
 
 
-def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[str]:
+def site_section(days: int, fmt, delta, log=print, part: str = "full", title: bool = True) -> list[str]:
     """Сайт за повні дні (GA4 дораховує останню добу із запізненням): останні days днів до вчора."""
     from datetime import date, timedelta
     try:
@@ -190,7 +190,7 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[s
             line = f"• {name} – {fmt(n)} ({round(n / total * 100)}%)"
             if name.startswith(("Пошук", "Google News")):   # 9.12.2026: деталі – у «Що заходить» (Search Console)
                 line += (" – деталі нижче, у «Агрегатори і Google»" if part == "full"
-                         else " – деталі в «📰 Що заходить»")
+                         else " – деталі в «💛 Що заходить»")
             if name.startswith("Напряму") and bots_n:   # боти рахуються лише серед «напряму» – див. _bot_filter
                 line = (f"• {name} – {fmt(n)} ({round(n / total * 100)}%), ⚠️ з них схожі на ботів ≈ {fmt(bots_n)}; "
                         f"справжніх ≈ {fmt(max(n - bots_n, 0))}")
@@ -255,7 +255,7 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[s
             "content": ("Топ статей на сайті (перегляди)", "Агрегатори і Google – що заходить")}.get(part)
     if keep:
         sections = [x for x in sections if x[0] in keep]
-    out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"] if part == "full" else []
+    out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"] if part == "full" and title else []
     for i, (title, lines) in enumerate(sections, 1):
         out += ["", f"<b>{i}. {title}:</b>", ""] + lines   # 9.12.2026 (Юля): двокрапка й порожній рядок – «щоб око відпочивало»
     out.append("")

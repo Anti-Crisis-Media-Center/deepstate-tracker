@@ -645,7 +645,7 @@ def _platform_blocks() -> list[tuple[str, callable]]:
         blocks.append(("youtube", lambda: youtube_api.sections(SINCE, log) or ["<b>YouTube</b>: дані недоступні", ""]))
     # 9.12.2026: сайт – з Google Analytics (повні дні), лише коли є ключ Google
     if os.getenv("GOOGLE_SA_JSON", "").strip():
-        blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log)))
+        blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log, title=(ONLY == "all"))))
         blocks.append(("site_traffic", lambda: ga4.site_section(DAYS, fmt, delta, log, part="traffic")))
         blocks.append(("site_content", lambda: ga4.site_section(DAYS, fmt, delta, log, part="content")))
         blocks.append(("site_audience", lambda: ga4.audience_section(DAYS, fmt, log)))
@@ -705,7 +705,12 @@ def build() -> str:
         y = (NOW.astimezone(kyiv) - timedelta(days=1)).date()
         f = y - timedelta(days=DAYS - 1)
         label = f"{y:%d.%m}" if DAYS == 1 else f"{f:%d.%m}–{y:%d.%m}"
-    head = f"📊 <b>Аналітика АКМЦ: {label}</b>" if ONLY == "all" else f"📊 <b>{PLATFORM_NAMES[ONLY]}: {label}</b>"
+    # 9.12.2026 (Юля): у звітах сайту – один заголовок з тим самим значком, що на кнопці підменю
+    site_head = {"site": "🗂 <b>Сайт acmc.ua – повний звіт", "site_traffic": "🚪 <b>Сайт acmc.ua – відвідування і джерела",
+                 "site_content": "💛 <b>Сайт acmc.ua – що заходить", "site_audience": "👥 <b>Сайт acmc.ua – аудиторія"}
+    head = (f"📊 <b>Аналітика АКМЦ: {label}</b>" if ONLY == "all"
+            else f"{site_head[ONLY]}: {label}</b>" if ONLY in site_head
+            else f"📊 <b>{PLATFORM_NAMES[ONLY]}: {label}</b>")
     chunks = []
     for key, make in _platform_blocks():
         if ONLY == key or (ONLY == "all" and not key.startswith("site_")):
