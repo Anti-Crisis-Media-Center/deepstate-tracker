@@ -642,7 +642,7 @@ def _footer() -> str:
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
     word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри", "site": "Цифри"}.get(ONLY, "Охоплення")
-    parts = [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
+    parts = [] if ONLY == "site" else [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
                      "(одразу чи пізніше за 15 хв), відео, без посилання.")
@@ -670,6 +670,10 @@ def build() -> str:
     kyiv = ZoneInfo("Europe/Kyiv")
     s_, e_ = SINCE.astimezone(kyiv), NOW.astimezone(kyiv)
     label = (f"{s_:%d.%m %H:%M} – {e_:%d.%m %H:%M}" if DAYS <= 3 else f"{s_:%d.%m}–{e_:%d.%m}")
+    if ONLY == "site":   # 9.12.2026: сайт – лише повні дні до вчора, тож і в заголовку дати, а не години
+        y = (NOW.astimezone(kyiv) - timedelta(days=1)).date()
+        f = y - timedelta(days=DAYS - 1)
+        label = f"{y:%d.%m}" if DAYS == 1 else f"{f:%d.%m}–{y:%d.%m}"
     head = f"📊 <b>Аналітика АКМЦ: {label}</b>" if ONLY == "all" else f"📊 <b>{PLATFORM_NAMES[ONLY]}: {label}</b>"
     chunks = []
     for key, make in _platform_blocks():
