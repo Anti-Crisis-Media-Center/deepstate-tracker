@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 from zoneinfo import ZoneInfo
 from datetime import datetime, timedelta, timezone
 
@@ -701,6 +702,11 @@ def build() -> str:
     return SPLIT.join(chunks)
 
 
+def _vis(t: str) -> int:
+    import html as _hh
+    return len(_hh.unescape(re.sub(r"<[^>]+>", "", t)))
+
+
 def send(text: str) -> None:
     tok = os.getenv("ANALYTICS_BOT_TOKEN", "").strip() or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat = os.getenv("ANALYTICS_CHAT_ID", "").strip() or os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
@@ -718,7 +724,8 @@ def send(text: str) -> None:
     for chunk in text.split(SPLIT):
         cur = ""
         for block in chunk.split("\n\n"):
-            if cur and len(cur) + 2 + len(block) > 3800:
+            # 9.12.2026: Telegram рахує 4096 видимих символів (без HTML-тегів і адрес посилань) – міряємо саме їх
+            if cur and _vis(cur) + 2 + _vis(block) > 3900:
                 parts.append(cur)
                 cur = block
             else:
