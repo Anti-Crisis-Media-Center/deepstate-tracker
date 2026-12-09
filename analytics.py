@@ -770,3 +770,15 @@ if __name__ == "__main__":
     log(report.replace(SPLIT, "\n\n"))
     if os.getenv("DRY_RUN", "0") != "1":
         send(report)
+        # 9.12.2026: тижневий автозвіт – різкий стрибок «ботів» на сайті → тривога в гілку «Помилки»
+        b, pb = ga4.LAST_BOTS.get("cur"), ga4.LAST_BOTS.get("prev")
+        if os.getenv("AUTO_RUN", "0") == "1" and b and pb and b["share"] >= 10 and b["share"] >= pb["share"] * 1.5:
+            tok = os.getenv("ANALYTICS_BOT_TOKEN", "").strip()
+            chat = os.getenv("ANALYTICS_CHAT_ID", "").strip() or os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+            if tok and chat:
+                requests.post(f"https://api.telegram.org/bot{tok}/sendMessage", timeout=40, data={
+                    "chat_id": chat, "message_thread_id": "3", "parse_mode": "HTML", "disable_web_page_preview": "true",
+                    "text": "⚠️ <b>Сайт acmc.ua: різко побільшало ботів</b>\n"
+                            + ga4.bot_line(b, pb, fmt).replace("⚠️ ", "")
+                            + f" ({ga4.LAST_BOTS.get('per')}).\n\nЩо робити: переслати Тані для програмістів сайту – "
+                              "перевірити захист і сторінку, на яку найбільше ходять. Подробиці – «🌐 Сайт» у гілці «Аналітика»."})

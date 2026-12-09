@@ -39,6 +39,57 @@ def rows(resp: dict) -> list[list[str]]:
 
 
 
+# ---- Підозрілий трафік – схоже на ботів (9.12.2026, рішення Юлі) ----
+# Бот = відвідування без взаємодії (GA4: менше 10 с, без прокрутки й кліків) + «напряму» + з комп'ютера + не з України.
+# Українці за кордоном рахуються як читачі, якщо хоч трохи взаємодіяли зі сторінкою.
+COUNTRY_UA = {"Singapore": "Сінгапур", "United States": "США", "Brazil": "Бразилія", "China": "Китай",
+              "Colombia": "Колумбія", "United Kingdom": "Велика Британія", "Argentina": "Аргентина", "Vietnam": "В'єтнам",
+              "Ecuador": "Еквадор", "Russia": "Росія", "Venezuela": "Венесуела", "Mexico": "Мексика", "Pakistan": "Пакистан",
+              "Germany": "Німеччина", "Indonesia": "Індонезія", "India": "Індія", "Netherlands": "Нідерланди",
+              "France": "Франція", "Poland": "Польща", "Hong Kong": "Гонконг", "Turkey": "Туреччина", "Japan": "Японія",
+              "Ireland": "Ірландія", "Canada": "Канада", "Bangladesh": "Бангладеш", "Philippines": "Філіппіни"}
+LAST_BOTS: dict = {}   # для тривоги в «Помилки» після тижневого автозвіту
+
+
+def _bot_filter() -> dict:
+    return {"andGroup": {"expressions": [
+        {"filter": {"fieldName": "sessionSource", "stringFilter": {"value": "(direct)", "matchType": "EXACT"}}},
+        {"filter": {"fieldName": "deviceCategory", "stringFilter": {"value": "desktop", "matchType": "EXACT"}}},
+        {"notExpression": {"filter": {"fieldName": "country", "stringFilter": {"value": "Ukraine", "matchType": "EXACT"}}}},
+    ]}}
+
+
+def bot_stats(start: str, end: str, total: int, tok: str) -> dict:
+    """Скільки відвідувань схожі на ботів: без взаємодії, напряму, з комп'ютера, не з України."""
+    rng = [{"startDate": start, "endDate": end}]
+    by_c = run_report({"dateRanges": rng, "dimensions": [{"name": "country"}],
+                       "metrics": [{"name": "sessions"}, {"name": "engagedSessions"}],
+                       "dimensionFilter": _bot_filter(), "limit": 50}, tok)
+    countries = sorted(((c, int(n) - int(e)) for c, n, e in rows(by_c)), key=lambda x: -x[1])
+    bots = sum(n for _, n in countries)
+    by_p = run_report({"dateRanges": rng, "dimensions": [{"name": "landingPage"}],
+                       "metrics": [{"name": "sessions"}, {"name": "engagedSessions"}],
+                       "dimensionFilter": _bot_filter(), "limit": 20}, tok)
+    pages = sorted(((p, int(n) - int(e)) for p, n, e in rows(by_p)), key=lambda x: -x[1])
+    return {"bots": bots, "share": round(bots / total * 100) if total else 0,
+            "countries": [COUNTRY_UA.get(c, c) for c, n in countries[:3] if n > 0],
+            "page": pages[0] if pages and pages[0][1] > 0 else None}
+
+
+def bot_line(b: dict, prev: dict | None, fmt) -> str:
+    if not b["bots"]:
+        return "🤖 Схоже на ботів: майже немає"
+    grow = prev is not None and prev["share"] and b["share"] >= 10 and b["share"] >= prev["share"] * 1.5
+    warn = "⚠️ " if b["share"] >= 20 or grow else ""
+    line = (f"{warn}🤖 Схоже на ботів: {fmt(b['bots'])} відвідувань ({b['share']}%)"
+            + (f", попередній період – {prev['share']}%" if prev is not None else "")
+            + (f"; переважно {', '.join(b['countries'])}" if b["countries"] else ""))
+    if b["page"] and b["page"][1] >= max(20, b["bots"] * 0.2):
+        import html as _h
+        line += f"; найбільше на {_h.escape(b['page'][0])} ({fmt(b['page'][1])})"
+    return line
+
+
 # ---- Розділ «Сайт acmc.ua» для звіту аналітики (9.12.2026) ----
 # Не статті – у топ не беремо. /47454-2/ – порожній допис 15.06.2022; 9.12.2026 перевірено: 100% переглядів –
 # «напряму», без джерела, з комп'ютерів у Сінгапурі, США, Бразилії, Китаї – це боти, а не читачі.
@@ -130,6 +181,13 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         for name, items in sorted(by_med.items(), key=lambda x: -sum(n for _, n in x[1])):
             items.sort(key=lambda x: -x[1])
             out.append(f"  {name}: " + ", ".join(f"{lbl} {fmt(n)}" for lbl, n in items))
+    try:
+        b = bot_stats(start.isoformat(), end.isoformat(), c[0], tok)
+        pb = bot_stats(pstart.isoformat(), pend.isoformat(), p[0] or 0, tok) if p[0] else None
+        out.append(bot_line(b, pb, fmt))
+        LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
+    except Exception as e:  # noqa: BLE001
+        log(f"GA4: боти – помилка {e}")
     tops = rows(top)
     if tops:
         import html as _h
