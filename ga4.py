@@ -78,10 +78,10 @@ def bot_stats(start: str, end: str, total: int, tok: str) -> dict:
 
 def bot_line(b: dict, prev: dict | None, fmt) -> str:
     if not b["bots"]:
-        return "🤖 Схоже на ботів: майже немає"
+        return "Схоже на ботів: майже немає"
     grow = prev is not None and prev["share"] and b["share"] >= 10 and b["share"] >= prev["share"] * 1.5
-    warn = "⚠️ " if grow else ""   # тривога – лише на різкий стрибок (базовий рівень ботів у грудні 2026 ≈ 45–57%)
-    line = (f"{warn}🤖 Схоже на ботів: {fmt(b['bots'])} відвідувань ({b['share']}%)"
+    # 9.12.2026 (Юля): завжди жовтий трикутник – щоб помітно; на різкий стрибок – ще й позначка «різкий стрибок»
+    line = (f"⚠️ Схоже на ботів{' – <b>різкий стрибок!</b>' if grow else ''}: {fmt(b['bots'])} відвідувань ({b['share']}%)"
             + (f", попередній період – {prev['share']}%" if prev is not None else "")
             + (f"; переважно {', '.join(b['countries'])}" if b["countries"] else ""))
     if b["page"] and b["page"][1] >= max(20, b["bots"] * 0.2):

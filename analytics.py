@@ -781,6 +781,6 @@ if __name__ == "__main__":
                 requests.post(f"https://api.telegram.org/bot{tok}/sendMessage", timeout=40, data={
                     "chat_id": chat, "message_thread_id": "3", "parse_mode": "HTML", "disable_web_page_preview": "true",
                     "text": "⚠️ <b>Сайт acmc.ua: різко побільшало ботів</b>\n"
-                            + ga4.bot_line(b, pb, fmt).replace("⚠️ ", "")
+                            + ga4.bot_line(b, pb, fmt).replace("⚠️ ", "").replace(" – <b>різкий стрибок!</b>", "")
                             + f" ({ga4.LAST_BOTS.get('per')}).\n\nЩо робити: переслати Тані для програмістів сайту – "
                               "перевірити захист і сторінку, на яку найбільше ходять. Подробиці – «🌐 Сайт» у гілці «Аналітика»."})
