@@ -9,6 +9,10 @@ on:
       page:
         description: "Сторінка (шлях, напр. /47454-2/) – звідки на неї приходять"
         default: ""
+      gsc:
+        description: "Перевірити Search Console (Discover, Google News, пошук)"
+        type: boolean
+        default: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -24,3 +28,8 @@ jobs:
           DAYS: ${{ inputs.days }}
           PAGE: ${{ inputs.page }}
         run: python ga4.py
+      - if: ${{ inputs.gsc }}
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          DAYS: ${{ inputs.days }}
+        run: python gsc.py
