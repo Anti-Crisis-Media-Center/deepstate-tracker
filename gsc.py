@@ -61,7 +61,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> list[str]:
         cur, prev = (str(start), str(end)), (str(pstart), str(pend))
         per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
         out = [f"<b>Google</b> (Search Console, {per} – дані запізнюються на 2–3 дні)"]
-        for typ, name, dim, n_top in (("web", "Пошук Google", "query", 3), ("discover", "Discover", "page", 2),
+        for typ, name, dim, n_top in (("web", "Пошук Google", "query", 3), ("discover", "Discover («Рекомендації»)", "page", 2),
                                       ("googleNews", "Google News", "page", 2)):
             c = _total(query(tok, site, *cur, typ))
             p = _total(query(tok, site, *prev, typ))
