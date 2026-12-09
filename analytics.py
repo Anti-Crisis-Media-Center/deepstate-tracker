@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import os
 import re
+import sys
 from zoneinfo import ZoneInfo
 from datetime import datetime, timedelta, timezone
 
@@ -621,11 +622,20 @@ REPORT_KEY = str(DAYS) if ONLY == "all" else f"{ONLY}:{DAYS}"   # для «уж�
 SPLIT = "\n\u241e\n"   # межа між соцмережами: send() шле кожну окремим повідомленням
 
 
+def _balance_yellow() -> list[str]:
+    """9.12.2026: «⚖️ Баланс форматів» – лише у звіті «🟡 Жовта FB» (на вимогу), не в «Усе», щоб не роздувати."""
+    if ONLY != "fb_yellow" or not os.getenv("GOOGLE_SA_JSON", "").strip():
+        return []
+    import fb_balance
+    return fb_balance.lines(sys.modules[__name__], YELLOW_PAGE_ID, fmt, log) + [""]
+
+
 def _platform_blocks() -> list[tuple[str, callable]]:
     blocks = [("telegram", lambda: (lambda tg: [f"<b>Telegram @acmc_ua</b>", f"Підписники: {fmt(tg)}{telegram_delta(tg)}", ""])(telegram()))]
     # жовта — основна й більша, тож першою (рішення Юлі 12.11.2026)
     if YELLOW_PAGE_ID:
-        blocks.append(("fb_yellow", lambda: section("Facebook «АКМЦ» (жовта)", facebook(YELLOW_PAGE_ID), "Охоплення сторінки", "fb_yellow")))
+        blocks.append(("fb_yellow", lambda: section("Facebook «АКМЦ» (жовта)", facebook(YELLOW_PAGE_ID), "Охоплення сторінки", "fb_yellow")
+                       + _balance_yellow()))
     blocks += [("fb_white", lambda: section("Facebook «АКМЦ. У фокусі» (біла)", facebook(), "Охоплення сторінки", "fb_white")),
                ("instagram", lambda: section("Instagram acmc.ua", instagram(), "Охоплення", "instagram")),
                ("threads", lambda: section("Threads acmc.ua", threads(), "Перегляди", "threads"))]
