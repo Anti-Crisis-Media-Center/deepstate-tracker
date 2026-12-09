@@ -40,6 +40,9 @@ def rows(resp: dict) -> list[list[str]]:
 
 
 # ---- Розділ «Сайт acmc.ua» для звіту аналітики (9.12.2026) ----
+# Не статті – у топ не беремо. /47454-2/ – порожній допис 15.06.2022; 9.12.2026 перевірено: 100% переглядів –
+# «напряму», без джерела, з комп'ютерів у Сінгапурі, США, Бразилії, Китаї – це боти, а не читачі.
+SKIP_PAGES = ["/47454-2/"]
 UTM_LABELS = {"tekst": "посилання в тексті", "komentar": "у коментарі", "komentar2h": "коментар через 2 год",
               "prevyu": "лінк-превʼю", "grupy": "дописи в групах", "profil": "профіль"}
 MEDIUM_LABELS = {"zhovta": "Жовта FB", "bila": "Біла FB"}
@@ -93,8 +96,8 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
                                                          "inListFilter": {"values": ["zhovta", "bila", "acmc"]}}}}, tok)
         top = run_report({"dateRanges": cur, "dimensions": [{"name": "pageTitle"}, {"name": "pagePath"}],
                           "metrics": [{"name": "screenPageViews"}], "limit": 6,
-                          "dimensionFilter": {"notExpression": {"filter": {"fieldName": "pagePath",
-                                                                           "stringFilter": {"value": "/", "matchType": "EXACT"}}}},
+                          "dimensionFilter": {"notExpression": {"filter": {"fieldName": "pagePath", "inListFilter": {
+                              "values": ["/"] + SKIP_PAGES}}}},
                           "orderBys": [{"metric": {"metricName": "screenPageViews"}, "desc": True}]}, tok)
     except Exception as e:  # noqa: BLE001
         log(f"GA4: помилка {e}")
