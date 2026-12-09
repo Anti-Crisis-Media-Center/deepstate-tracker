@@ -2435,6 +2435,14 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
         first = _tiktok_first_frame(kind, rows, cover, date_label, DATA / "tiktok_cover.jpg")  # «оксамитовий» фон обкладинки
         end_card = _tiktok_end_card(kind, rows, cover, date_label, DATA / "tiktok_end.jpg")
         caption, body, places = tiktok_caption(kind, rows, date_label)
+        if WAVE3 and period_quiet(rows):   # 9.12 (Юля): у тиждень/місяць без змін відео не публікуємо – статична мапа
+            # дає перегортання й псує показники акаунта; тихий період видно в Telegram, Threads, жовтій і сторіз
+            if not (DRY_RUN and not os.getenv("TIKTOK_PREVIEW")):
+                tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK,
+                                          "text": f"🎬 {'Тиждень' if kind == 'week' else 'Місяць'} без змін на мапі – "
+                                                  "відео й тексти для Reels, TikTok і YouTube цього разу не публікуємо."})
+            log("Період без змін – відео для Reels не робимо.")
+            return
         if DRY_RUN and not os.getenv("TIKTOK_PREVIEW"):
             log("DRY_RUN – матеріали для TikTok не надсилаються. Підпис:\n" + caption)
             return
