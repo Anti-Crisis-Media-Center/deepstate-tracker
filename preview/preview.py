@@ -145,11 +145,80 @@ def pics(item: dict) -> None:
                    f"{'Тижнева' if kind == 'week' else 'Місячна'} мапа-картинка (4:5), нова шапка")
 
 
+def summary(item: dict) -> None:
+    """9.12.2026 (прев'ю хвилі 14.12): тижневий/місячний підсумок ПОВНІСТЮ, як вийде на всіх майданчиках –
+    Telegram (текст + мапи), Threads, жовта, сторіз (мапою), відео й тексти для «Рілзів». Нічого не публікує."""
+    kind = item["kind2"]
+    chat = os.getenv("TELEGRAM_ALERT_CHAT_ID", "")
+    if item.get("quiet"):   # тиждень без змін: майбутні дати (файлів змін немає), усі зміни – нуль
+        base = [x for x in T.read_history()][-7:]
+        rows, d = [], date.fromisoformat(item["to"]) - timedelta(days=6)
+        for i, r in enumerate(base):
+            r = dict(r)
+            r["date"] = (d + timedelta(days=i)).isoformat()
+            r["compared_with"] = (d + timedelta(days=i - 1)).isoformat()
+            for k in T.OBLASTS:
+                for c in ("newly_occupied_km2", "deoccupied_km2", "to_grey_km2"):
+                    r[f"{k}_{c}"] = "0"
+                for c in ("newly_places", "deoccupied_places", "to_grey_places", "penetration_cities"):
+                    r[f"{k}_{c}"] = ""
+            rows.append(r)
+    else:
+        rows = [x for x in T.read_history() if item["from"] < x["date"] <= item["to"]]
+    d1 = rows[-1]["date"]
+    start = min(x["compared_with"] for x in rows)
+    label = None
+    if kind == "month":
+        m = date.fromisoformat(d1) - timedelta(days=1)
+        label = f"{T.MONTHS_UA[m.month - 1]} {m.year}"
+    story_date = (label[0].upper() + label[1:]) if label else T._period_label(start, d1)
+    cover = T.COVER_WEEK if kind == "week" else getattr(T, "COVER_MONTH", T.COVER_WEEK)
+    text = T.build_summary(kind, rows, start, d1, label)
+    nets = {k: T._net_period(rows, k) for k in T.OBLASTS}
+    rp = {k: [p for x in rows for p in (x.get(f"{k}_newly_places") or "").split("; ") if p] for k in T.OBLASTS}
+    main_k = max(T.OBLASTS, key=lambda k: abs(nets.get(k) or 0))
+    mp = None
+    if not item.get("quiet"):
+        mp = T.make_change_map(kind, [x["date"] for x in rows], nets, rp, f"map_{kind}.jpg", T._change_areas(rows, main_k))
+    if not mp and T.period_quiet(rows):
+        a_ = (date.fromisoformat(rows[0]["date"]) - timedelta(days=1)).isoformat()
+        mp = T.quiet_period_map(kind, f"за тиждень, {T._period_label(a_, d1)}" if kind == "week" else f"за {label}")
+    extra = T.EXTRA_MAPS.get(mp, []) if mp else []
+    say(f"🧪 ── {item.get('title', story_date)} ──\n1) Telegram:")
+    T.DRY_RUN = False
+    try:
+        T.publish(text, T._tg_image(mp) or cover, True, extra, chat, T.THREAD_TESTS)
+    finally:
+        T.DRY_RUN = True
+    fb_text = T.build_fb_summary_teaser(kind, rows, label)
+    if mp:
+        maps = [mp] + extra
+        for i, m_ in enumerate(maps):
+            _photo(T.ig_version(m_), (f"2) Threads – карусель {i + 1}/{len(maps)}" if len(maps) > 1 else "2) Threads")
+                   + (f" ({len(fb_text)} знаків з 500):\n\n{fb_text}" if i == 0 else ""))
+    say("3) Жовта FB (у тиждень картинки):\n\n" + T.build_yellow_summary(kind, rows, label))
+    os.environ["STORY_PREVIEW"] = "1"
+    for i, m_ in enumerate([mp] + extra if mp else []):
+        sm = next((x for x in (m_.with_name(m_.stem + "_story.jpg"), T.ig_version(m_)) if x and x.exists()), None)
+        T.make_and_post_story(cover, story_date, [], kind, map_img=sm)
+        _photo(T.DATA / "story.jpg", f"4) Сторіз {i + 1} (біла, жовта FB, Instagram) – мапою замість обкладинки")
+    os.environ.pop("STORY_PREVIEW", None)
+    say("5) Відео й тексти для «Рілзів» (тема першим рядком, хештеги, розташування, плейлист):")
+    ig_text = (fb_text.replace(T.FB_WHITE_CTA, T.SUB_CTA_IG) + "\n\n"
+               + T._tiktok_tags(T._rows_places(rows), T._rows_luhansk_changed(rows), text=fb_text))
+    T.send_tiktok_pack(kind, rows, cover, story_date, start, mp,
+                       T.reels_texts_for(kind, rows, label, fb_text, ig_text, False))
+
+
 def main() -> None:
     req = json.loads((Path(__file__).parent / "request.json").read_text())
     T.WAVE2 = True   # 6.12.2026: хвиля 2 увімкнена – відео в прев'ю теж у новому вигляді
     import change_map as CM
     CM.WAVE2 = True
+    if req.get("wave3"):   # 9.12: прев'ю хвилі 14.12 (сторіз мапою, спершу деокупація, назви, хештеги Reels)
+        T.WAVE3 = CM.WAVE3 = True
+        import story as ST
+        ST.STORY_FEED_SHIFT = 35   # п. 1а: STORY_FEED_SAFE (вмикаємо 13.12 разом із хвилею)
     if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
         T.THREAD_TIKTOK = T.THREAD_TESTS
     today = date.today().isoformat()
@@ -161,6 +230,9 @@ def main() -> None:
         try:
             if kind == "day":
                 day(item)
+                continue
+            if kind == "summary":
+                summary(item)
                 continue
             if kind == "pics":
                 pics(item)

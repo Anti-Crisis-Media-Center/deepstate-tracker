@@ -17,6 +17,7 @@ from shapely.ops import unary_union
 
 # хвиля 2: єдина легенда на всіх картках і у відео (Юля 6.12); вмикається разом із tracker.WAVE2
 WAVE2 = os.getenv("WAVE2", "0") == "1"
+WAVE3 = os.getenv("WAVE3", "0") == "1"   # хвиля 14.12: спершу деокупація (рядок деокупації в шапці – першим)
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -875,6 +876,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                   (f" {word}".rstrip(), "r", WHITE)],
                  [(nums[1], "n", WHITE), (" позначено ", "r", WHITE), ("деокупованими", "b", WHITE),
                   (f" {word}".rstrip(), "r", WHITE)]]
+        if WAVE3:   # 9.12 (п. 4): спершу деокупація
+            rows_.reverse()
         nb, rs = vnum, 38
         _fw = lambda k_, nb_, rs_: _font("800", nb_) if k_ == "n" else _font("800" if k_ == "b" else "500", rs_)
         while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:

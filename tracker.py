@@ -763,6 +763,8 @@ def build_text(period: str, results: dict, grey: dict | None = None, messages: l
             parts.append(g)
         gs = (grey_sentence((grey or {}).get(key)) if SHOW_GREY_IN_TEXT
               else penetration_sentence((grey or {}).get(key)))
+        if WAVE3 and r["newly_km2"] > 0 and r["deocc_km2"] > 0:   # 9.12 (п. 4): спершу деокупація
+            parts[0], parts[1] = parts[1], parts[0]
         if not parts:
             parts.append("без змін.")
         if gs:
@@ -1005,6 +1007,8 @@ def _teaser_line(title: str, newly: float, deocc: float, newly_pl: list, deocc_p
             return f"– {fmt_km2(v)} км² позначено {w}" + (f" – {near}" if near else "")
         rows_ = [ln(newly, "окупованими", pick(names, "occ"), newly_pl),
                  ln(deocc, "деокупованими", pick(names, "deocc") if split else [], deocc_pl)]
+        if WAVE3:   # 9.12 (п. 4): спершу деокупація
+            rows_.reverse()
         if grey > 0:
             rows_.append(f"– {fmt_km2(grey)} км² – з окупованих на сіру зону")
         return f"{title}:\n" + "\n".join(rows_)
@@ -1037,9 +1041,14 @@ def build_fb_teaser(day: str, results: dict, names: dict | None = None, cta: str
 
 def build_fb_summary_teaser(kind: str, rows: list[dict], label: str | None = None) -> str:
     title = "DeepState: підсумки тижня" if kind == "week" else f"DeepState: підсумки місяця – {label}"
+    if WAVE3 and kind == "week":   # 9.12 (п. 5): дата словами, як у Telegram, на мапі й у відео (було без дати)
+        a = (datetime.fromisoformat(rows[0]["date"]) - timedelta(days=1)).strftime("%Y-%m-%d")
+        title = f"DeepState: підсумки тижня, {_period_label(a, rows[-1]['date'])}"
     word = "тиждень" if kind == "week" else "місяць"
     lines = [title, ""]
     for key, cfg in OBLASTS.items():
+        if WAVE3 and len(lines) > 2:   # 9.12 (п. 2): порожній рядок перед Луганщиною, як у добових
+            lines.append("")
         near = ""
         occ, free = _period_totals(rows, key)
         # 16.11.2026: текст має збігатися з відео/обкладинкою (було 19,25 у тексті й 19,23 у відео) –
@@ -1048,9 +1057,9 @@ def build_fb_summary_teaser(kind: str, rows: list[dict], label: str | None = Non
         if occ >= 0.01 and free >= 0.01:   # обидва напрямки – дві цифри, кожна зі своїми назвами
             nm = place_names([r["date"] for r in rows], key)
             no, nd = near_phrase(pick(nm, "occ"), []), near_phrase(pick(nm, "deocc"), [])
-            lines += [f"{cfg['short']} за {word}:",
-                      f"– {fmt_km2(occ)} км² позначено окупованими" + (f" – {no}" if no else ""),
-                      f"– {fmt_km2(free)} км² позначено деокупованими" + (f" – {nd}" if nd else "")]
+            lo = f"– {fmt_km2(occ)} км² позначено окупованими" + (f" – {no}" if no else "")
+            ld = f"– {fmt_km2(free)} км² позначено деокупованими" + (f" – {nd}" if nd else "")
+            lines += [f"{cfg['short']} за {word}:", *((ld, lo) if WAVE3 else (lo, ld))]   # 9.12 (п. 4): спершу деокупація
             continue
         if abs(net) >= 0.01:
             vil = [x for r in rows for x in (r.get(f"{key}_newly_places") or "").split("; ") if x]
@@ -1062,7 +1071,7 @@ def build_fb_summary_teaser(kind: str, rows: list[dict], label: str | None = Non
             lines.append(f"{cfg['short']}: за {word} {fmt_km2(-net)} км² позначено деокупованими{near}.")
         else:
             lines.append(f"{cfg['short']}: за {word} без змін.")
-    if all(l.endswith("без змін.") for l in lines[2:]):
+    if all(l.endswith("без змін.") for l in lines[2:] if l):
         lines = [title, "", f"Донеччина й Луганщина: за {word} на мапі DeepState без змін."]
     # один заклик – у Telegram (23.11.2026, варіант Б); «повний перелік» прибрано: перелік тепер у самому дописі
     lines += ["", SOURCE_LINE, "", FB_WHITE_CTA]   # 1.12.2026: джерело перед закликом (👇 – останнім рядком)
@@ -1088,11 +1097,14 @@ def build_yellow_summary(kind: str, rows: list[dict], label: str | None = None) 
         if occ >= 0.01 and free >= 0.01:
             s_ = (f"{where[key][0].upper()}{where[key][1:]} DeepState позначив окупованими {fmt_km2(occ)} км², "
                   f"деокупованими – {fmt_km2(free)} км².")
+            if WAVE3:   # 9.12 (п. 4): спершу деокупація
+                s_ = (f"{where[key][0].upper()}{where[key][1:]} DeepState позначив деокупованими {fmt_km2(free)} км², "
+                      f"окупованими – {fmt_km2(occ)} км².")
             no, nd = pick(nm, "occ"), pick(nm, "deocc")
             if no or nd:
-                s_ += " Найближчі населені пункти: " + "; ".join(
-                    x for x in ([_names_join(no) + " (окупація)"] if no else []) +
-                    ([_names_join(nd) + " (деокупація)"] if nd else [])) + "."
+                po = [_names_join(no) + " (окупація)"] if no else []
+                pd_ = [_names_join(nd) + " (деокупація)"] if nd else []
+                s_ += " Найближчі населені пункти: " + "; ".join(pd_ + po if WAVE3 else po + pd_) + "."
         elif occ >= 0.01 or free >= 0.01:
             v, what = (occ, "окупованими") if occ >= 0.01 else (free, "деокупованими")
             s_ = f"{fmt_km2(v)} км² – стільки DeepState позначив {what} {where[key]}."
@@ -1870,6 +1882,8 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
         import change_map
         files = [CHANGES_DIR / f"{d}.geojson" for d in dates]
         red, blue, _ = change_map._timeline(change_map._load_steps(files, key))
+        if WAVE3 and blue is not None:   # 9.12 (6а): «з окупованих на сіру зону» – не деокупація, назви не даємо
+            blue, _grey = change_map._split(blue, change_map._grey_changes(files, key))   # (тиждень 7.12: «Білицьке»)
         geoms = [g for g in (red, blue) if g is not None]
         if not geoms:
             return []
@@ -1928,6 +1942,7 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
 
 
 WAVE2 = os.getenv("WAVE2", "0") == "1"   # хвиля 2: вмикаємо після погодження Юлею прев'ю (5.12.2026)
+WAVE3 = os.getenv("WAVE3", "0") == "1"   # хвиля 14.12 (прев'ю 10.12): сторіз мапою, спершу деокупація, назви лише з деокупованого, хештеги Reels
 
 
 def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
@@ -1950,6 +1965,31 @@ def quiet_day_map(day: str, out_name: str = "map_day.jpg") -> Path | None:
     except Exception as e:  # noqa: BLE001
         log(f"Мапа тихого дня: не вдалося – {e}")
         return None
+
+
+def quiet_period_map(kind: str, date_line: str) -> Path | None:
+    """9.12 (п. 3, хвиля 14.12): тиждень / місяць без змін – та сама мапа «Без змін», що в тихий день
+    (уся Донеччина, без мінімапи), лише з періодом. Квадрат – Telegram, 4:5 – Threads і жовта, _story – сторіз."""
+    try:
+        import change_map
+        from shapely.geometry import shape
+        obl = json.loads((DATA / "reference" / "oblasts.geojson").read_text())
+        dn = next(shape(f["geometry"]) for f in obl["features"] if f["properties"]["adm1_pcode"] == "UA14")
+        intro, name = "Донеччина й Луганщина на мапі DeepState", f"map_{kind}.jpg"
+        for suf, h, vn in (("_45", 1350, 48), ("_story", 1450, 52)):
+            change_map.render([], DATA / name.replace(".jpg", f"{suf}.jpg"), "", "Без змін", height=h,
+                              frame_override=dn, vhead=True, intro=intro, vnum=vn, date_line=date_line)
+        return change_map.render([], DATA / name, "", "Без змін", frame_override=dn, vhead=True, intro=intro,
+                                 vnum=48, date_line=date_line)
+    except Exception as e:  # noqa: BLE001
+        log(f"Мапа періоду без змін: не вдалося – {e}")
+        return None
+
+
+def period_quiet(rows: list[dict]) -> bool:
+    """За період на мапі нічого не змінилося (ні окупації, ні деокупації, ні «з окупованих на сіру»)."""
+    return all(not _f(r[f"{k}_newly_occupied_km2"]) and not _f(r[f"{k}_deoccupied_km2"]) and not _f(r.get(f"{k}_to_grey_km2"))
+               for r in rows for k in OBLASTS)
 
 
 def split_period(sub: str) -> tuple[str, str | None]:
@@ -2087,7 +2127,8 @@ def _tiktok_first_frame(kind: str, rows: list[dict], cover: Path, date_label: st
         y += 10
         centered(f"позначено {word}:", f500(38), y, white)
         y += 50
-        for v, w, nm_ in ((occ, "окупованими", names.occ), (free, "деокупованими", names.deocc)):
+        pairs_ = [(occ, "окупованими", names.occ), (free, "деокупованими", names.deocc)]
+        for v, w, nm_ in (pairs_[::-1] if WAVE3 else pairs_):   # 9.12 (п. 4): спершу деокупація
             num, lab = f"{fmt_km2(v)} км²", f"  {w}"
             x = (1080 - d.textlength(num, font=f800(70)) - d.textlength(lab, font=f800(42))) / 2
             d.text((x, y + 66), num, font=f800(70), fill=yel, anchor="ls")
@@ -2117,7 +2158,8 @@ def _tiktok_first_frame(kind: str, rows: list[dict], cover: Path, date_label: st
     if occ >= 0.01 and free >= 0.01:
         # обидва напрямки: дві короткі рядки замість одного довгого (довгий виходив за краї кадру)
         centered(f"позначено {word}:", f500(36), y - 8, white)
-        for i, (v, w) in enumerate(((occ, "окупованими"), (free, "деокупованими"))):
+        for i, (v, w) in enumerate(((free, "деокупованими"), (occ, "окупованими")) if WAVE3 else
+                                   ((occ, "окупованими"), (free, "деокупованими"))):
             num, lab = f"{fmt_km2(v)} км²", f"  {w}"
             x = (1080 - d.textlength(num, font=f800(64)) - d.textlength(lab, font=f800(40))) / 2
             base = y + 86 + i * 76
@@ -2156,7 +2198,7 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
 
     red, blue = (255, 90, 90), (88, 196, 255)
     # мінімум тексту: область, дві цифри з одним словом, заклик. «Позначено» – у рядку джерела внизу.
-    period = re.sub(r"\s*20\d\d", "", date_label) if kind != "month" else date_label
+    period = re.sub(r"\s*20\d\d", "", date_label) if kind != "month" and not WAVE3 else date_label   # 9.12 (п. 5): з роком
     if kind == "month":
         period = period[:1].lower() + period[1:]   # «Донеччина · листопад 2026» (рік – рішення Юлі 28.11)
     y = 380
@@ -2166,14 +2208,17 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
         if occ < 0.01 and free < 0.01:
             continue
         shown = True
-        centered(f"{STORY_LABELS[k][:1]}{STORY_LABELS[k][1:].lower()} · {period}", f500(46), y, white)
+        hl_, hs_ = f"{STORY_LABELS[k][:1]}{STORY_LABELS[k][1:].lower()} · {period}", 46
+        while WAVE3 and hs_ > 36 and d.textlength(hl_, font=f500(hs_)) > 960:   # 9.12: дата з роком – не за рамку
+            hs_ -= 2
+        centered(hl_, f500(hs_), y, white)
         y += 70
         nm = place_names([r["date"] for r in rows], k)   # 28.11.2026: усі назви з мапи (до 8)
         if isinstance(nm, Names) and nm.both and occ >= 0.01 and free >= 0.01:
             # обидва напрямки: під кожною цифрою – свої назви
             y += 20
-            for val, word, col, xs in ((occ, "позначено окупованими", red, nm.occ),
-                                       (free, "позначено деокупованими", blue, nm.deocc)):
+            ends_ = [(occ, "позначено окупованими", red, nm.occ), (free, "позначено деокупованими", blue, nm.deocc)]
+            for val, word, col, xs in (ends_[::-1] if WAVE3 else ends_):   # 9.12 (п. 4): спершу деокупація
                 centered(f"{fmt_km2(val)} км²", f800(104), y, col)
                 centered(word, f500(46), y + 120, white)
                 ln = near_phrase(xs, [])
@@ -2216,14 +2261,15 @@ def _tiktok_end_card(kind: str, rows: list[dict], cover: Path, date_label: str, 
                 y += fs + 12
             y += 10
         y += 20
-        for val, word, col in ((occ, "позначено окупованими", red), (free, "позначено деокупованими", blue)):
+        for val, word, col in (((free, "позначено деокупованими", blue), (occ, "позначено окупованими", red)) if WAVE3
+                               else ((occ, "позначено окупованими", red), (free, "позначено деокупованими", blue))):
             if val >= 0.01:
                 centered(f"{fmt_km2(val)} км²", f800(104), y, col)
                 centered(word, f500(46), y + 120, white)
                 y += 210
         y += 30
     if not shown:
-        centered(f"Донеччина · {period}", f500(46), y, white)
+        centered(f"Донеччина · {period}", f500(40 if WAVE3 else 46), y, white)
         centered("без змін", f800(80), y + 90, white)
         y += 220
     centered("За даними DeepStateMap", f500(34), y - 10, grey)   # джерело – одразу під цифрами
@@ -2263,6 +2309,10 @@ def youtube_text(kind: str, body: list[str], date_label: str, places: list[str],
         title = f"Донеччина: {a if occ >= free else b}, {b if occ >= free else a} за {span} | мапа DeepState"
         lead = (f"За {span} DeepState позначив окупованими {fmt_km2(occ)} км² Донеччини, "
                 f"а деокупованими – {fmt_km2(free)} км².")
+        if WAVE3:   # 9.12 (п. 4): спершу деокупація
+            title = f"Донеччина: {b}, {a} за {span} | мапа DeepState"
+            lead = (f"За {span} DeepState позначив деокупованими {fmt_km2(free)} км² Донеччини, "
+                    f"а окупованими – {fmt_km2(occ)} км².")
     elif net >= 0.01:
         title = f"Донеччина: +{fmt_km2(net)} км² окупованих за {span} | мапа DeepState"
         lead = f"За {span} DeepState позначив окупованими ще {fmt_km2(net)} км² Донеччини."
@@ -2304,16 +2354,61 @@ def youtube_text(kind: str, body: list[str], date_label: str, places: list[str],
                       "Плейлист: «DeepState: зміни на мапі Донеччини та Луганщини» · Не для дітей · Категорія: Новини та політика"])
 
 
+REELS_PLAYLIST = "DeepState: зміни на мапі Донеччини"
+REELS_TAG_SKIP = {"Запоріжжя", "Ялта", "Одеса", "Херсон"}   # села-тезки великих міст – хештег вів би не туди
+
+
+def reels_topic(kind: str, rows: list[dict]) -> str:
+    """9.12 (п. 7): перший рядок підпису Reels – тема словами (той самий, що назва YouTube Shorts)."""
+    t = youtube_text(kind, [], "", [], rows)
+    return t.split("Назва:\n", 1)[1].split("\n", 1)[0] if "Назва:\n" in t else ""
+
+
+def reels_hashtags(rows: list[dict]) -> str:
+    """9.12 (п. 7): 3 постійні вузькі хештеги + 1–2 назви тижня (спершу деокупація), без #reels/#video."""
+    tags = ["#Донеччина", "#DeepState", "#мапаDeepState"]
+    try:
+        nm = place_names([r["date"] for r in rows], "donetsk")
+        order = [n for n in (getattr(nm, "by_area", None) or list(nm)) if n not in REELS_TAG_SKIP]   # найбільші ділянки
+        tags += ["#" + re.sub(r"[\s'’ʼ-]", "", n) for n in order[:2]]
+    except Exception:  # noqa: BLE001
+        pass
+    if _rows_luhansk_changed(rows):
+        tags = tags[:4] + ["#Луганщина"]
+    return " ".join(dict.fromkeys(tags))
+
+
+def reels_texts_for(kind: str, rows: list[dict], label: str | None, fb_text: str, ig_text: str,
+                    yellow_manual: bool) -> dict:
+    """Тексти для гілки «Рілзи» (Instagram, біла й жовта FB). З хвилею 14.12 (п. 7, 7а, 7б): перший рядок –
+    тема словами, наприкінці 3–5 хештегів, нагадування про розташування й (на FB) про список відтворення.
+    Звичайні дописи FB (картки) – без хештегів, як було."""
+    yellow = build_yellow_summary(kind, rows, label)
+    if not WAVE3:
+        return {"instagram": ig_text, "white": fb_text, "yellow": yellow, "yellow_manual": yellow_manual}
+    topic, tags = reels_topic(kind, rows), reels_hashtags(rows)
+    body = lambda t: t.split("\n", 1)[1].lstrip("\n") if "\n" in t else t   # noqa: E731 – без старого заголовка
+    loc = "📍 Розташування: Донецька область"
+    pl = f"📋 Додати в список відтворення: «{REELS_PLAYLIST}»"
+    ig = "\n\n".join([topic, body(fb_text).replace(FB_WHITE_CTA, SUB_CTA_IG).replace(f"\n\n{SOURCE_LINE}", ""), tags])
+    return {"instagram": ig, "white": "\n\n".join([topic, body(fb_text), tags]),
+            "yellow": "\n\n".join([topic, body(yellow), tags]), "yellow_manual": yellow_manual,
+            "notes": {"instagram": [loc], "white": [loc, pl], "yellow": [loc, pl]}}
+
+
 def tiktok_caption(kind: str, rows: list[dict], date_label: str) -> tuple[str, list[str], list[str]]:
     """Підпис для TikTok + рядки новини (body) і населені пункти – для YouTube."""
     teaser = build_fb_summary_teaser(kind, rows, None if kind == "week" else date_label)
     body = [l for l in teaser.split("\n\n")[1].split("\n")] if "\n\n" in teaser else []
+    if WAVE3 and "\n\n" in teaser:   # 9.12: з порожнім рядком перед Луганщиною – беремо всі абзаци до рядка джерела
+        mid = teaser.split("\n\n", 1)[1].split(f"\n\n{SOURCE_LINE}", 1)[0]
+        body = mid.split("\n")
     places = []
     for r in rows:
         for k in OBLASTS:
             places += [x.strip() for x in (r.get(f"{k}_newly_places") or "").split(";") if x.strip()]
             places += [x.strip() for x in (r.get(f"{k}_penetration_cities") or "").split(";") if x.strip()]
-    span = re.sub(r"\s*20\d\d", "", date_label)
+    span = date_label if WAVE3 else re.sub(r"\s*20\d\d", "", date_label)   # 9.12 (п. 5): дата з роком, як скрізь
     title = f"DeepState: підсумки тижня, {span}" if kind == "week" else f"DeepState: підсумки місяця – {date_label[:1].lower() + date_label[1:]}"
     # 23–24.11.2026: один заклик підписатися; без рядка джерела (DeepState – у заголовку й на кадрі)
     caption = "\n".join([title, "", *body, "", SUB_CTA_TT, "",
@@ -2380,16 +2475,18 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
                     fh.close()
         yt = youtube_text(kind, body, date_label, places, rows).replace("▶️ YouTube Shorts\n\n", "", 1)
         msgs = []
+        notes = texts.get("notes") or {}
+        nt = lambda k: ("\n\n" + "\n".join(notes[k])) if notes.get(k) else ""   # noqa: E731 – 9.12 (п. 7а, 7б)
         if texts.get("instagram"):
-            msgs.append(("📱 INSTAGRAM – REELS", texts["instagram"]))
+            msgs.append(("📱 INSTAGRAM – REELS", texts["instagram"] + nt("instagram")))
         msgs.append(("🎵 TIKTOK", caption))
         msgs.append(("▶️ YOUTUBE – SHORTS", yt))
         if texts.get("yellow"):
             msgs.append(("📒 FACEBOOK – ЖОВТА СТОРІНКА" + (" (вручну о 12:00)" if texts.get("yellow_manual") else ""),
-                         texts["yellow"] + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT))
+                         texts["yellow"] + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT + nt("yellow")))
         if texts.get("white"):
             msgs.append(("📘 FACEBOOK – БІЛА СТОРІНКА",
-                         texts["white"] + "\n\n💬 Перший коментар:\n" + FB_COMMENT))
+                         texts["white"] + "\n\n💬 Перший коментар:\n" + FB_COMMENT + nt("white")))
         for head, body_ in msgs:
             tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK,
                                       "text": f"{head}\n━━━━━━━━━━\n\n{body_}", "disable_web_page_preview": "true"})
@@ -2632,14 +2729,17 @@ def build_summary(kind: str, rows: list[dict], period_start: str, period_end: st
                 nd = tg_near_summary(pick(nmp, "deocc"), _places(rows, f"{key}_deoccupied_places"))
                 o_, f_ = _period_totals(rows, key)   # ті самі цифри, що на мапі, у відео й сторіз
                 net = round(o_ - f_, 2)              # щоб підсумок точно дорівнював різниці двох цифр
-                body = (f"– {fmt_km2(o_)} км² позначено окупованими" + (f" – {no}" if no else "")
-                        + f"\n– {fmt_km2(f_)} км² позначено деокупованими" + (f" – {nd}" if nd else "")
+                lo = f"– {fmt_km2(o_)} км² позначено окупованими" + (f" – {no}" if no else "")
+                ld = f"– {fmt_km2(f_)} км² позначено деокупованими" + (f" – {nd}" if nd else "")
+                body = ((f"{ld}\n{lo}" if WAVE3 else f"{lo}\n{ld}")   # 9.12 (п. 4): спершу деокупація
                         + "\nУ підсумку окупована площа "
                         + (f"зросла на {fmt_km2(net)} км²." if net >= 0.01 else
                            f"зменшилася на {fmt_km2(-net)} км²." if net <= -0.01 else "майже не змінилася."))
             elif newly > 0 and deocc > 0:   # були і окупація, і деокупація – показуємо обидві та підсумок
-                body = (f"{word} {fmt_km2(newly)} км² позначено окупованими, {fmt_km2(deocc)} км² – "
-                        f"деокупованими{near}. У підсумку окупована площа "
+                body = ((f"{word} {fmt_km2(deocc)} км² позначено деокупованими, {fmt_km2(newly)} км² – "
+                         f"окупованими{near}. У підсумку окупована площа ") if WAVE3 else
+                        (f"{word} {fmt_km2(newly)} км² позначено окупованими, {fmt_km2(deocc)} км² – "
+                         f"деокупованими{near}. У підсумку окупована площа ")
                         + (f"зросла на {fmt_km2(net)} км²." if net >= 0.01 else
                            f"зменшилася на {fmt_km2(-net)} км²." if net <= -0.01 else "майже не змінилася."))
             elif newly > 0:
@@ -2724,6 +2824,10 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
             nets[k] = _net_period(rows, k)
         mp = make_change_map(s["kind"], [r["date"] for r in rows], nets, rows_places, f"map_{s['kind']}.jpg",
                              _change_areas(rows, max(OBLASTS, key=lambda k: abs(nets.get(k) or 0))))
+        if WAVE3 and not mp and period_quiet(rows):   # 9.12 (п. 3): тиждень/місяць без змін – мапа, не обкладинка
+            a_ = (datetime.fromisoformat(rows[0]["date"]) - timedelta(days=1)).strftime("%Y-%m-%d")
+            mp = quiet_period_map(s["kind"], f"за тиждень, {_period_label(a_, today)}" if s["kind"] == "week"
+                                  else f"за {s.get('label')}")
         # без звуку (12.11); у Telegram – мапа періоду, якщо вона є, інакше обкладинка (рішення Юлі 14.11.2026;
         # до того – завжди обкладинка): мапу з датою охочіше пересилають, а пересилання – головне джерело нових читачів
         problems = map_problems(mp) if os.getenv("MAP_CHECK", "1") == "1" else []
@@ -2772,10 +2876,15 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
             log("Instagram: тижневий/місячний – лише Reels вручну (SUMMARY_CARDS_WHITE_IG=0), картки не ставимо.")
         story_date = (s["label"][0].upper() + s["label"][1:]) if s["kind"] == "month" and s.get("label") \
             else _period_label(start, today)
-        step("Сторіз", lambda: make_and_post_story(s["image"], story_date, story_blocks_summary(s["kind"], rows), s["kind"]))
+        if WAVE3 and mp:   # 9.12 (п. 1): сторіз мапою, як добові; дві мапи – дві сторіз поспіль (спершу деокупація)
+            for m_ in [mp] + EXTRA_MAPS.get(mp, []):
+                sm = next((x for x in (m_.with_name(m_.stem + "_story.jpg"), ig_version(m_)) if x and x.exists()), None)
+                step("Сторіз", lambda sm=sm: make_and_post_story(s["image"], story_date,
+                                                                  story_blocks_summary(s["kind"], rows), s["kind"], map_img=sm))
+        else:
+            step("Сторіз", lambda: make_and_post_story(s["image"], story_date, story_blocks_summary(s["kind"], rows), s["kind"]))
         # 1.12.2026 (Юля): у «Рілзах» – окремий текст для кожної соцмережі (жовта – тут же, замість send_yellow_reels_text)
-        reels_texts = {"instagram": ig_text, "white": fb_text,
-                       "yellow": build_yellow_summary(s["kind"], rows, s.get("label")), "yellow_manual": yellow_reels}
+        reels_texts = reels_texts_for(s["kind"], rows, s.get("label"), fb_text, ig_text, yellow_reels)
         step("TikTok", lambda: send_tiktok_pack(s["kind"], rows, s["image"], story_date, start, mp, reels_texts))
         done[s["kind"]] = today
         if save:
@@ -2795,6 +2904,13 @@ def _map_groups(dates: list[str], oblast_km2: dict) -> list[tuple]:
     або ділянки однієї області далеко одна від одної (> SPLIT_KM)."""
     changed = sorted([k for k in OBLASTS if abs(oblast_km2.get(k) or 0) >= 0.01],
                      key=lambda k: -abs(oblast_km2.get(k) or 0))
+    if WAVE3 and len(changed) >= 2:   # 9.12 (п. 4): область з деокупацією – першою мапою
+        try:
+            import change_map
+            fl = [CHANGES_DIR / f"{d}.geojson" for d in dates]
+            changed.sort(key=lambda k: change_map.breakdown(fl, k)["deoccupied"] < 0.01)   # стабільно: далі – за розміром
+        except Exception as e:  # noqa: BLE001
+            log(f"Порядок мап: {e}")
     if len(changed) >= 2:
         return [(k, None) for k in changed[:2]]
     if not changed:
@@ -2819,6 +2935,12 @@ def _map_groups(dates: list[str], oblast_km2: dict) -> list[tuple]:
         if len(clusters) < 2:
             return [(key, None)]
         clusters.sort(key=lambda c: -sum(q.area for q in c))
+        if WAVE3:   # 9.12 (п. 4, Юля 7.12): група з деокупацією (зокрема змішана) – перша мапа; далі – більша
+            red_, blue_, _ = change_map._timeline(steps)
+            free_, _g = change_map._split(blue_, change_map._grey_changes(
+                [CHANGES_DIR / f"{d}.geojson" for d in dates], key))
+            if free_ is not None:
+                clusters.sort(key=lambda c: not any(q.intersects(free_) for q in c))
         g1 = unary_union(clusters[0])
         g2 = unary_union([q for c in clusters[1:] for q in c])
         return [(key, g1), (key, g2)]
@@ -3022,7 +3144,8 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             flags += [f"4:5: {x}" for x in change_map.LAST_FLAGS]
         except Exception as e:  # noqa: BLE001
             log(f"Мапа 4:5: {e}")
-        if WAVE2 and kind == "day":   # сторіз (Юля 5.12): дата окремим рядком над цифрою, цифра більша; картка вища
+        if WAVE2 and (kind == "day" or WAVE3):   # сторіз (Юля 5.12): дата окремим рядком над цифрою, цифра більша; картка вища
+            # 9.12 (п. 1): з хвилею 14.12 – і для тижневих/місячних (сторіз мапою замість обкладинки)
             try:
                 change_map.render(files, DATA / out_name.replace(".jpg", "_story.jpg"), title, sub, oblast_key=key,
                                   height=1450, must_label=pn, blue_label=blue_nm, red_label=red_nm,
