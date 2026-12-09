@@ -80,7 +80,7 @@ def bot_line(b: dict, prev: dict | None, fmt) -> str:
     if not b["bots"]:
         return "🤖 Схоже на ботів: майже немає"
     grow = prev is not None and prev["share"] and b["share"] >= 10 and b["share"] >= prev["share"] * 1.5
-    warn = "⚠️ " if b["share"] >= 20 or grow else ""
+    warn = "⚠️ " if grow else ""   # тривога – лише на різкий стрибок (базовий рівень ботів у грудні 2026 ≈ 45–57%)
     line = (f"{warn}🤖 Схоже на ботів: {fmt(b['bots'])} відвідувань ({b['share']}%)"
             + (f", попередній період – {prev['share']}%" if prev is not None else "")
             + (f"; переважно {', '.join(b['countries'])}" if b["countries"] else ""))
@@ -185,6 +185,8 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         b = bot_stats(start.isoformat(), end.isoformat(), c[0], tok)
         pb = bot_stats(pstart.isoformat(), pend.isoformat(), p[0] or 0, tok) if p[0] else None
         out.append(bot_line(b, pb, fmt))
+        if b["bots"]:
+            out.insert(2, f"Без схожих на ботів ≈ {fmt(c[0] - b['bots'])} відвідувань")
         LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
     except Exception as e:  # noqa: BLE001
         log(f"GA4: боти – помилка {e}")
