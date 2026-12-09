@@ -528,7 +528,20 @@ def review(method: str, data: dict, files: dict | None = None) -> dict:
     data = {"chat_id": REVIEW_CHAT, **data}
     if REVIEW_THREAD:
         data["message_thread_id"] = int(REVIEW_THREAD)
-    return tg(method, data, files)
+    # 9.12.2026: превʼю Threads не прийшло через короткий обрив зв'язку з Telegram (Connection reset).
+    # Службові повідомлення (превʼю, звіти) повторюємо до 3 разів – дубль тут не страшний.
+    for attempt in range(1, 4):
+        try:
+            if files:
+                for fh in files.values():
+                    if hasattr(fh, "seek"):
+                        fh.seek(0)
+            return tg(method, data, files)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if attempt == 3:
+                raise
+            log(f"   зв'язок з Telegram обірвався ({e.__class__.__name__}) – повторю за {attempt * 10} с")
+            time.sleep(attempt * 10)
 
 
 def review_text(text: str, button: dict | None = None) -> dict:
