@@ -103,7 +103,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
                         ratio = c / days / avg
                         verdict = ("вище" if ratio >= 1.3 else "нижче" if ratio <= 0.7 else "на рівні")
                         out.append(f"Цей період – {verdict} звичайного для Discover (≈{fmt(round(c / days))} на день).")
-        return f"Google (Search Console, {per} – дані запізнюються на 2–3 дні)", out
+        return f"Далі – Google (Search Console, {per}; дані запізнюються на 2–3 дні)", out
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: помилка {e}")
         return "", []

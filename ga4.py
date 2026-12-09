@@ -212,9 +212,29 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
                                  "limit": 1, "dimensionFilter": {"filter": {"fieldName": "pagePath",
                                                                             "stringFilter": {"value": path}}}}, tok))
             return _clean_title(r[0][0]) if r else None
+        agg: list[str] = []
+        try:   # ukr.net – з Google Analytics, той самий період, що й увесь звіт
+            uk = rows(run_report({"dateRanges": cur, "dimensions": [{"name": "pageTitle"}, {"name": "pagePath"}],
+                                  "metrics": [{"name": "screenPageViews"}], "limit": 5,
+                                  "dimensionFilter": {"filter": {"fieldName": "sessionSource", "stringFilter": {
+                                      "value": "ukr.net", "matchType": "CONTAINS"}}},
+                                  "orderBys": [{"metric": {"metricName": "screenPageViews"}, "desc": True}]}, tok))
+            if uk:
+                import html as _h
+                n_uk = groups.get("ukr.net", 0)
+                agg.append(f"🟦 ukr.net ({per}): відвідування – <b>{fmt(n_uk)}</b>")
+                agg.append("Що читали:")
+                for i, (title, path, n) in enumerate(uk, 1):
+                    t = _clean_title(title)
+                    t = t[:65] + ("…" if len(t) > 65 else "")
+                    agg.append(f'  {i}. <a href="https://acmc.ua{_h.escape(path)}">{_h.escape(t)}</a> – {fmt(n)}')
+        except Exception as e:  # noqa: BLE001
+            log(f"GA4: ukr.net – помилка {e}")
         sub, lines = gsc.section(days, fmt, delta, _title, log)
         if lines:
-            sections.append((sub, lines))
+            agg += ([""] if agg else []) + [f"<i>{sub}:</i>", ""] + lines
+        if agg:
+            sections.append(("Агрегатори і Google – що заходить", agg))
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: {e}")
     out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"]
