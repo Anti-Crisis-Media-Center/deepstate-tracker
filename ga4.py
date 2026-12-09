@@ -174,7 +174,7 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         pb = bot_stats(pstart.isoformat(), pend.isoformat(), p[0] or 0, tok) if p[0] else None
         if b["bots"]:
             visits.insert(1, f"• Без схожих на ботів ≈ <b>{fmt(c[0] - b['bots'])}</b>")
-        visits.append("• " + bot_line(b, pb, fmt))
+        visits.append(bot_line(b, pb, fmt))
         LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
     except Exception as e:  # noqa: BLE001
         log(f"GA4: боти – помилка {e}")
