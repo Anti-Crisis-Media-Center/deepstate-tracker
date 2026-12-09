@@ -65,7 +65,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> list[str]:
                                       ("googleNews", "Google News", "page", 2)):
             c = _total(query(tok, site, *cur, typ))
             p = _total(query(tok, site, *prev, typ))
-            line = f"  {name} – {fmt(c)} переходів{delta(c, p)}"
+            line = f"  {name}: переходи – {fmt(c)}{delta(c, p)}"
             tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 2) if int(r["clicks"]) > 0][:n_top]
             if tops and dim == "query":
                 line += "; часті запити: " + ", ".join(f"«{_h.escape(r['keys'][0])}» {fmt(int(r['clicks']))}" for r in tops)
