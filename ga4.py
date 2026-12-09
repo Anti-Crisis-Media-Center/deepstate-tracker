@@ -164,36 +164,45 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         vals[dr] = [int(m["value"]) for m in row["metricValues"]]
     c, p = vals.get("date_range_0", [0, 0, 0]), vals.get("date_range_1", [None, None, None])
     per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
-    out = [f"<b>Сайт acmc.ua</b> (повні дні: {per})",
-           f"Відвідування: {fmt(c[0])}{delta(c[0], p[0])}",
-           f"Читачі: {fmt(c[1])}{delta(c[1], p[1])} · перегляди сторінок: {fmt(c[2])}{delta(c[2], p[2])}"]
+    # 9.12.2026 (Юля: «як каша») – пронумеровані розділи з порожнім рядком між ними, списки замість полотна
+    sections: list[tuple[str, list[str]]] = []
+    visits = [f"• Відвідування: <b>{fmt(c[0])}</b>{delta(c[0], p[0])}",
+              f"• Читачі: {fmt(c[1])}{delta(c[1], p[1])}",
+              f"• Перегляди сторінок: {fmt(c[2])}{delta(c[2], p[2])}"]
+    try:
+        b = bot_stats(start.isoformat(), end.isoformat(), c[0], tok)
+        pb = bot_stats(pstart.isoformat(), pend.isoformat(), p[0] or 0, tok) if p[0] else None
+        if b["bots"]:
+            visits.insert(1, f"• Без схожих на ботів ≈ <b>{fmt(c[0] - b['bots'])}</b>")
+        visits.append("• " + bot_line(b, pb, fmt))
+        LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
+    except Exception as e:  # noqa: BLE001
+        log(f"GA4: боти – помилка {e}")
+    sections.append(("Відвідування", visits))
     groups: dict[str, int] = {}
-    for s, m, n in rows(src):
-        groups[_group(s, m)] = groups.get(_group(s, m), 0) + int(n)
+    for s_, m, n in rows(src):
+        groups[_group(s_, m)] = groups.get(_group(s_, m), 0) + int(n)
     if groups:
         total = sum(groups.values()) or 1
-        out.append("Звідки прийшли:")
-        for name, n in sorted(groups.items(), key=lambda x: -x[1])[:7]:
-            out.append(f"  {name} – {fmt(n)} ({round(n / total * 100)}%)")
+        sections.append(("Звідки прийшли", [f"• {name} – {fmt(n)} ({round(n / total * 100)}%)"
+                                            for name, n in sorted(groups.items(), key=lambda x: -x[1])[:7]]))
     marks = rows(utm)
     if marks:
-        out.append("За нашими UTM-мітками:")
         by_med: dict[str, list] = {}
         for med, content, source, n in marks:
             name = MEDIUM_LABELS.get(med) or source.capitalize()
             by_med.setdefault(name, []).append((UTM_LABELS.get(content, content), int(n)))
+        lines = []
         for name, items in sorted(by_med.items(), key=lambda x: -sum(n for _, n in x[1])):
             items.sort(key=lambda x: -x[1])
-            out.append(f"  {name}: " + ", ".join(f"{lbl} {fmt(n)}" for lbl, n in items))
-    try:
-        b = bot_stats(start.isoformat(), end.isoformat(), c[0], tok)
-        pb = bot_stats(pstart.isoformat(), pend.isoformat(), p[0] or 0, tok) if p[0] else None
-        out.append(bot_line(b, pb, fmt))
-        if b["bots"]:
-            out.insert(2, f"Без схожих на ботів ≈ {fmt(c[0] - b['bots'])} відвідувань")
-        LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
-    except Exception as e:  # noqa: BLE001
-        log(f"GA4: боти – помилка {e}")
+            lines.append(f"• {name}: " + ", ".join(f"{lbl} {fmt(n)}" for lbl, n in items))
+        sections.append(("З наших соцмереж (UTM-мітки)", lines))
+    tops = rows(top)
+    if tops:
+        import html as _h
+        sections.append(("Топ статей на сайті (перегляди)", [
+            f'{i}. <a href="https://acmc.ua{_h.escape(path)}">{_h.escape(_clean_title(title)[:70] + ("…" if len(_clean_title(title)) > 70 else ""))}</a> – {fmt(n)}'
+            for i, (title, path, n) in enumerate(tops[:5], 1)]))
     try:   # 9.12.2026: Discover, Google News, пошук – із Search Console
         import gsc
 
@@ -203,17 +212,14 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
                                  "limit": 1, "dimensionFilter": {"filter": {"fieldName": "pagePath",
                                                                             "stringFilter": {"value": path}}}}, tok))
             return _clean_title(r[0][0]) if r else None
-        out += gsc.section(days, fmt, delta, _title, log)
+        sub, lines = gsc.section(days, fmt, delta, _title, log)
+        if lines:
+            sections.append((sub, lines))
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: {e}")
-    tops = rows(top)
-    if tops:
-        import html as _h
-        out.append("Топ статей (перегляди):")
-        for i, (title, path, n) in enumerate(tops[:5], 1):
-            t = _clean_title(title)
-            t = t[:70] + ("…" if len(t) > 70 else "")
-            out.append(f'{i}. <a href="https://acmc.ua{_h.escape(path)}">{_h.escape(t)}</a> — {fmt(n)}')
+    out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"]
+    for i, (title, lines) in enumerate(sections, 1):
+        out += ["", f"<b>{i}. {title}</b>"] + lines
     out.append("")
     return out
 

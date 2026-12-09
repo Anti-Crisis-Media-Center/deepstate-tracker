@@ -46,43 +46,67 @@ def _total(rows_: list[dict]) -> int:
     return int(rows_[0]["clicks"]) if rows_ else 0
 
 
-def section(days: int, fmt, delta, title_of=None, log=print) -> list[str]:
-    """Блок «Google» для звіту про сайт. Search Console запізнюється на 2–3 дні, тому період зсунутий:
-    останні days днів, що закінчуються 3 дні тому (і для «доби» – теж одна доба, але 3 дні тому)."""
+def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[str]]:
+    """Розділ «Google» для звіту про сайт: (підзаголовок, рядки). Search Console запізнюється на 2–3 дні,
+    тому період зсунутий: останні days днів, що закінчуються 3 дні тому.
+    Для журналістів: що саме підхопив Discover і як він поводиться за 3 місяці (сплески)."""
     import html as _h
     try:
         tok = _token()
         site = next((x["siteUrl"] for x in sites(tok) if "acmc" in x["siteUrl"]), None)
         if not site:
-            return []
+            return "", []
         end = dt.date.today() - dt.timedelta(days=3)
         start = end - dt.timedelta(days=days - 1)
         pend, pstart = start - dt.timedelta(days=1), start - dt.timedelta(days=days)
         cur, prev = (str(start), str(end)), (str(pstart), str(pend))
         per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
-        out = [f"<b>Google</b> (Search Console, {per} – дані запізнюються на 2–3 дні)"]
-        for typ, name, dim, n_top in (("web", "Пошук Google", "query", 3), ("discover", "Discover («Рекомендації»)", "page", 2),
-                                      ("googleNews", "Google News", "page", 2)):
+
+        def link(url: str, n: int) -> str:
+            path = urllib.parse.urlparse(url).path.removesuffix("amp/")
+            t = (title_of(path) if title_of else None) or path.strip("/").split("/")[-1]
+            t = t[:65] + ("…" if len(t) > 65 else "")
+            return f'<a href="{_h.escape(url)}">{_h.escape(t)}</a> – {fmt(n)}'
+
+        out: list[str] = []
+        for typ, name, dim, n_top, intro in (
+                ("discover", "🔥 Discover («Рекомендації» – стрічка Google на телефоні)", "page", 5, "Що підхопив:"),
+                ("web", "🔎 Пошук Google", "query", 5, "Що шукали:"),
+                ("googleNews", "📰 Google News", "page", 3, "Найбільше:")):
             c = _total(query(tok, site, *cur, typ))
             p = _total(query(tok, site, *prev, typ))
-            line = f"  {name}: переходи – {fmt(c)}{delta(c, p)}"
-            tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 2) if int(r["clicks"]) > 0][:n_top]
-            if tops and dim == "query":
-                line += "; часті запити: " + ", ".join(f"«{_h.escape(r['keys'][0])}» {fmt(int(r['clicks']))}" for r in tops)
-            elif tops:
-                items = []
-                for r in tops:
-                    url = r["keys"][0]
-                    path = urllib.parse.urlparse(url).path.removesuffix("amp/")
-                    t = (title_of(path) if title_of else None) or path.strip("/").split("/")[-1]
-                    t = t[:60] + ("…" if len(t) > 60 else "")
-                    items.append(f'<a href="{_h.escape(url)}">{_h.escape(t)}</a> {fmt(int(r["clicks"]))}')
-                line += "; найбільше: " + ", ".join(items)
-            out.append(line)
-        return out
+            if out:
+                out.append("")
+            out.append(f"{name}: переходи – <b>{fmt(c)}</b>{delta(c, p)}")
+            tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 3) if int(r["clicks"]) > 0][:n_top]
+            if tops:
+                out.append(intro)
+                for i, r in enumerate(tops, 1):
+                    n = int(r["clicks"])
+                    out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – {fmt(n)}" if dim == "query"
+                               else f"  {i}. {link(r['keys'][0], n)}")
+            if typ == "discover":   # картина за 3 місяці – Discover приходить сплесками
+                q_end, q_start = end, end - dt.timedelta(days=89)
+                daily = query(tok, site, str(q_start), str(q_end), typ, ["date"], 100)
+                if daily:
+                    total = sum(int(r["clicks"]) for r in daily)
+                    peak = max(daily, key=lambda r: r["clicks"])
+                    pday = dt.date.fromisoformat(peak["keys"][0])
+                    avg = total / 90
+                    line = (f"За 3 місяці: {fmt(total)} переходів, у середньому {fmt(round(avg))} на день; "
+                            f"найбільший сплеск {pday:%d.%m} – {fmt(int(peak['clicks']))}")
+                    top_day = query(tok, site, str(pday), str(pday), typ, ["page"], 1)
+                    if top_day:
+                        line += " (" + link(top_day[0]["keys"][0], int(top_day[0]["clicks"])) + ")"
+                    out.append(line)
+                    if days >= 7 and avg:
+                        ratio = c / days / avg
+                        verdict = ("вище" if ratio >= 1.3 else "нижче" if ratio <= 0.7 else "на рівні")
+                        out.append(f"Цей період – {verdict} звичайного для Discover (≈{fmt(round(c / days))} на день).")
+        return f"Google (Search Console, {per} – дані запізнюються на 2–3 дні)", out
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: помилка {e}")
-        return []
+        return "", []
 
 
 if __name__ == "__main__":
