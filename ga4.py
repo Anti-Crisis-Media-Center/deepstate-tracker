@@ -184,8 +184,15 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         groups[_group(s_, m)] = groups.get(_group(s_, m), 0) + int(n)
     if groups:
         total = sum(groups.values()) or 1
-        sections.append(("Звідки прийшли", [f"• {name} – {fmt(n)} ({round(n / total * 100)}%)"
-                                            for name, n in sorted(groups.items(), key=lambda x: -x[1])[:7]]))
+        bots_n = (LAST_BOTS.get("cur") or {}).get("bots", 0) if LAST_BOTS.get("per") == per else 0
+        src_lines = []
+        for name, n in sorted(groups.items(), key=lambda x: -x[1])[:7]:
+            line = f"• {name} – {fmt(n)} ({round(n / total * 100)}%)"
+            if name.startswith("Напряму") and bots_n:   # боти рахуються лише серед «напряму» – див. _bot_filter
+                line = (f"⚠️ {name} – {fmt(n)} ({round(n / total * 100)}%), з них схожі на ботів ≈ {fmt(bots_n)}; "
+                        f"справжніх ≈ {fmt(max(n - bots_n, 0))}")
+            src_lines.append(line)
+        sections.append(("Звідки прийшли", src_lines))
     marks = rows(utm)
     if marks:
         by_med: dict[str, list] = {}
