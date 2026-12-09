@@ -42,6 +42,49 @@ def query(token: str, site: str, start: str, end: str, search_type: str, dims: l
     return r.json().get("rows", [])
 
 
+def _total(rows_: list[dict]) -> int:
+    return int(rows_[0]["clicks"]) if rows_ else 0
+
+
+def section(days: int, fmt, delta, title_of=None, log=print) -> list[str]:
+    """Блок «Google» для звіту про сайт. Search Console запізнюється на 2–3 дні, тому період зсунутий:
+    останні days днів, що закінчуються 3 дні тому (і для «доби» – теж одна доба, але 3 дні тому)."""
+    import html as _h
+    try:
+        tok = _token()
+        site = next((x["siteUrl"] for x in sites(tok) if "acmc" in x["siteUrl"]), None)
+        if not site:
+            return []
+        end = dt.date.today() - dt.timedelta(days=3)
+        start = end - dt.timedelta(days=days - 1)
+        pend, pstart = start - dt.timedelta(days=1), start - dt.timedelta(days=days)
+        cur, prev = (str(start), str(end)), (str(pstart), str(pend))
+        per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
+        out = [f"<b>Google</b> (Search Console, {per} – дані запізнюються на 2–3 дні)"]
+        for typ, name, dim, n_top in (("web", "Пошук Google", "query", 3), ("discover", "Discover", "page", 2),
+                                      ("googleNews", "Google News", "page", 2)):
+            c = _total(query(tok, site, *cur, typ))
+            p = _total(query(tok, site, *prev, typ))
+            line = f"  {name} – {fmt(c)} переходів{delta(c, p)}"
+            tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 2) if int(r["clicks"]) > 0][:n_top]
+            if tops and dim == "query":
+                line += "; часті запити: " + ", ".join(f"«{_h.escape(r['keys'][0])}» {fmt(int(r['clicks']))}" for r in tops)
+            elif tops:
+                items = []
+                for r in tops:
+                    url = r["keys"][0]
+                    path = urllib.parse.urlparse(url).path.removesuffix("amp/")
+                    t = (title_of(path) if title_of else None) or path.strip("/").split("/")[-1]
+                    t = t[:60] + ("…" if len(t) > 60 else "")
+                    items.append(f'<a href="{_h.escape(url)}">{_h.escape(t)}</a> {fmt(int(r["clicks"]))}')
+                line += "; найбільше: " + ", ".join(items)
+            out.append(line)
+        return out
+    except Exception as e:  # noqa: BLE001
+        log(f"Search Console: помилка {e}")
+        return []
+
+
 if __name__ == "__main__":
     t = _token()
     ss = sites(t)

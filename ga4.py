@@ -122,6 +122,10 @@ def _group(source: str, medium: str) -> str:
     return "Інші сайти"
 
 
+def _clean_title(title: str) -> str:
+    return " ".join(title.replace(" - Антикризовий медіа-центр", "").replace(" – Антикризовий медіа-центр", "").split())
+
+
 def site_section(days: int, fmt, delta, log=print) -> list[str]:
     """Сайт за повні дні (GA4 дораховує останню добу із запізненням): останні days днів до вчора."""
     from datetime import date, timedelta
@@ -190,12 +194,24 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
     except Exception as e:  # noqa: BLE001
         log(f"GA4: боти – помилка {e}")
+    try:   # 9.12.2026: Discover, Google News, пошук – із Search Console
+        import gsc
+
+        def _title(path: str) -> str | None:
+            r = rows(run_report({"dateRanges": [{"startDate": "90daysAgo", "endDate": "yesterday"}],
+                                 "dimensions": [{"name": "pageTitle"}], "metrics": [{"name": "screenPageViews"}],
+                                 "limit": 1, "dimensionFilter": {"filter": {"fieldName": "pagePath",
+                                                                            "stringFilter": {"value": path}}}}, tok))
+            return _clean_title(r[0][0]) if r else None
+        out += gsc.section(days, fmt, delta, _title, log)
+    except Exception as e:  # noqa: BLE001
+        log(f"Search Console: {e}")
     tops = rows(top)
     if tops:
         import html as _h
         out.append("Топ статей (перегляди):")
         for i, (title, path, n) in enumerate(tops[:5], 1):
-            t = " ".join(title.replace(" - Антикризовий медіа-центр", "").replace(" – Антикризовий медіа-центр", "").split())
+            t = _clean_title(title)
             t = t[:70] + ("…" if len(t) > 70 else "")
             out.append(f'{i}. <a href="https://acmc.ua{_h.escape(path)}">{_h.escape(t)}</a> — {fmt(n)}')
     out.append("")
