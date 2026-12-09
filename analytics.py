@@ -443,38 +443,43 @@ def telegram_delta(now_count) -> str:
 def section(title: str, d: dict | None, reach_word: str, key: str | None = None) -> list[str]:
     if not d:
         return [f"<b>{title}</b>: дані недоступні", ""]
-    # 9.12.2026 (Юля): у звіті однієї соцмережі назва вже в заголовку – другий раз не пишемо;
-    # між блоками – порожні рядки, «щоб не було каші»
-    lines = [] if key and ONLY == key else [f"<b>{title}</b>"]
+    # 9.12.2026 (Юля): у звіті однієї соцмережі назва вже в заголовку – другий раз не пишемо.
+    # Пронумеровані розділи «N. Назва:», між розділами порожній рядок, одразу після двокрапки – без (цілісність);
+    # «охоплення» скорочуємо до «охопл.»
+    single = bool(key and ONLY == key)
+    head = [] if single else [f"<b>{title}</b>"]
     # 8.12.2026 (Юля): Threads і TikTok віддають перегляди, а не охоплення – так і підписуємо
     views = reach_word.startswith("Перегляд")
-    unit, avg_word, one_word = ("перегл.", "середні перегляди", "перегляди") if views else ("охопл.", "середнє охоплення", "охоплення")
+    unit, avg_word, one_word = ("перегл.", "сер. перегляди", "перегляди") if views else ("охопл.", "сер. охопл.", "охопл.")
+    rw = reach_word.replace("Охоплення", "Охопл.")
+    blocks: list[tuple[str, list[str]]] = []
+    # 1. Охоплення / перегляди
+    b1 = []
     if d.get("reach") is not None:
-        lbl = f" {d['reach_label']}" if d.get("reach_label") else ""   # «Охоплення сторінки за 12.11: …»
-        lines.append(f"{reach_word}{lbl}: {fmt(d['reach'])}{delta(d.get('reach'), d.get('reach_prev'), BASE7)}")
+        lbl = f" {d['reach_label']}" if d.get("reach_label") else ""
+        b1.append(f"{rw}{lbl}: <b>{fmt(d['reach'])}</b>{delta(d.get('reach'), d.get('reach_prev'), BASE7)}")
     g = _gain_lines(d)
     if g:
-        items = [x for x in g[1:] if re.match(r"\d+\. ", x)]
-        rest = [x for x in g[1:] if x not in items]
-        lines += ["", g[0]] + ([""] + items + [""] if items else []) + rest
-    lines.append("")
+        b1 += [""] + g
+    blocks.append(("Перегляди" if views else "Охоплення", b1))
+    # 2. Підписники
     import followers   # «(+2)» — зміна за період з власного щоденного запису (рішення 13.11.2026)
-    lines.append(f"Підписники: {fmt(d.get('followers'))}"
-                 + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else ""))
+    b2 = [f"Усього: <b>{fmt(d.get('followers'))}</b>" + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else "")]
     if d.get("fol") is not None:
-        lines.append(f"За даними Meta {closed_label()}: підписалися {fmt(d['fol'])}, відписалися {fmt(d.get('unf') or 0)}")
-    lines.append("")
+        b2.append(f"За даними Meta {closed_label()}: підписалися {fmt(d['fol'])}, відписалися {fmt(d.get('unf') or 0)}")
+    blocks.append(("Підписники", b2))
+    # 3. Дописи
     posts = d["posts"]
     per_ = (closed_label() if d.get("posts_day") else
             'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.')
-    lines.append(f"Дописи {per_}: {len(posts)}" if d.get("posts_day") else f"Нові дописи {per_}: {len(posts)}")
+    b3 = [f"Дописи {per_}: {len(posts)}" if d.get("posts_day") else f"Нові дописи {per_}: {len(posts)}"]
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
-        lines.append(f"Реакції: {fmt(sum(p.get('react', 0) for p in posts))} · "
-                     f"коментарі: {fmt(sum(p.get('comm', 0) for p in posts))}")
-    key = (lambda p: p["reach"] or 0) if any(p["reach"] for p in posts) else (lambda p: p["eng"])
-    top = sorted(posts, key=key, reverse=True)[:3]
+        b3.append(f"Реакції: {fmt(sum(p.get('react', 0) for p in posts))} · "
+                  f"коментарі: {fmt(sum(p.get('comm', 0) for p in posts))}")
+    sk = (lambda p: p["reach"] or 0) if any(p["reach"] for p in posts) else (lambda p: p["eng"])
+    top = sorted(posts, key=sk, reverse=True)[:3]
     if top:
-        lines.append("")
+        b3 += ["", "Найкращі:"]
     for i, p in enumerate(top, 1):
         val = f"{fmt(p['reach'])} {unit}" if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
         if p.get("comm"):
@@ -484,8 +489,10 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         if p.get("kind"):
             val += f" · {_kind_label(p)}"
         name = post_name(p)
-        lines.append(f"{i}. <a href=\"{p['url']}\">{name}</a> — {val}" if p.get("url") else f"{i}. {name} — {val}")
-    lines.append("")
+        b3.append(f"{i}. <a href=\"{p['url']}\">{name}</a> — {val}" if p.get("url") else f"{i}. {name} — {val}")
+    blocks.append(("Дописи", b3))
+    # 4. Рубрики
+    b4 = []
     in_rubric = set()
     for label, test in RUBRICS:
         rp = [p for p in posts if test(p)]
@@ -493,23 +500,30 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
             continue
         in_rubric.update(id(p) for p in rp)
         avg = sum((p["reach"] or 0) for p in rp) / len(rp)
-        lines.append(f"{label}: {len(rp)} доп., {one_word if len(rp) == 1 else avg_word} {fmt(avg)}"
-                     + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in rp))}" if any("comm" in p for p in rp) else "")
-                     # тест Б: як подано посилання (без / в тексті / в коментарі) – видно з самого рядка
-                     + ("".join(f" · {_kind_label(p)}" for p in rp if p.get("kind"))
-                        if label.startswith("🚨") and len(rp) <= 3 else ""))
+        b4.append(f"{label}: {len(rp)} доп., {one_word if len(rp) == 1 else avg_word} {fmt(avg)}"
+                  + (f", коментарів: {fmt(sum(p.get('comm', 0) for p in rp))}" if any("comm" in p for p in rp) else "")
+                  # тест Б: як подано посилання (без / в тексті / в коментарі) – видно з самого рядка
+                  + ("".join(f" · {_kind_label(p)}" for p in rp if p.get("kind"))
+                     if label.startswith("🚨") and len(rp) <= 3 else ""))
     if in_rubric:
         others = [p for p in posts if id(p) not in in_rubric]
         if others:
             avg_o = sum((p["reach"] or 0) for p in others) / len(others)
-            lines.append(f"📰 Інші дописи: {len(others)}, {avg_word} {fmt(avg_o)}")
-    lines += [""] + _index_lines(posts)
-    lines += [""] + _format_lines(posts, in_rubric)
-    out: list[str] = []
-    for x in lines + [""]:   # без подвійних порожніх рядків і без порожнього на початку
-        if x == "" and (not out or out[-1] == ""):
-            continue
-        out.append(x)
+            b4.append(f"📰 Інші дописи: {len(others)}, {avg_word} {fmt(avg_o)}")
+    idx = _index_lines(posts)
+    if idx:
+        b4 += ([""] if b4 else []) + idx
+    if b4:
+        blocks.append(("Рубрики", b4))
+    # 5. Як дописи ведуть на сайт (лише Facebook)
+    b5 = _format_lines(posts, in_rubric)
+    if b5:
+        blocks.append(("Як дописи ведуть на сайт", b5))
+    out = list(head)
+    for i, (name, ls) in enumerate([x for x in blocks if x[1]], 1):
+        out += ["", f"<b>{i}. {name}:</b>"] + ls
+    while out and out[0] == "":
+        out.pop(0)
     return out + [""]
 
 
@@ -560,12 +574,12 @@ def _typical(vals: list[int]) -> str:
     if not vals:
         return "—"
     if len(vals) == 1:
-        return f"охоплення {fmt(vals[0])}"
+        return f"охопл. {fmt(vals[0])}"
     if len(vals) == 2:
-        return f"сер. охоплення {fmt(sum(vals) / 2)}"
+        return f"сер. охопл. {fmt(sum(vals) / 2)}"
     mid = len(vals) // 2
     med = vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
-    return f"медіана охоплення {fmt(med)}"
+    return f"медіана охопл. {fmt(med)}"
 
 
 def _format_lines(posts: list, in_rubric: set) -> list[str]:
@@ -576,7 +590,7 @@ def _format_lines(posts: list, in_rubric: set) -> list[str]:
     ed = [p for p in posts if id(p) not in in_rubric and p.get("kind")]
     out = []
     if ed:
-        out += ["📐 Дописи редакції (без DeepState, Меморіалу, листівок і зведень поліції):", ""]
+        out.append("Дописи редакції (без DeepState, Меморіалу, листівок і зведень поліції):")
         for kind, label in FORMATS:
             kp = [p for p in ed if p["kind"] == kind]
             if not kp:
@@ -600,7 +614,7 @@ def _gain_lines(d: dict) -> list[str]:
         return ["<i>Що саме дало охоплення сторінки – з 30.11 (бот щоранку записує охоплення дописів).</i>"]
     items = g["items"]
     per = (f"{g['to']:%d.%m}" if g["from"] == g["to"] else f"{g['from']:%d.%m}–{g['to']:%d.%m}")
-    out = [f"Найбільше охоплення за {per} дали:" if items else f"Дописи сторінки за {per} охоплення не набрали."]
+    out = [f"Найбільше охопл. за {per} дали:" if items else f"Дописи сторінки за {per} охоплення не набрали."]
     for i, p in enumerate(items[:3], 1):
         extra = []
         if p.get("new_shares", 0) > 0:

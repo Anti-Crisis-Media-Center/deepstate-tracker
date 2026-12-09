@@ -116,13 +116,13 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
     best_v = max((stats[k]["visits"] for k in ok), default=0) or None
     best_r = max((stats[k]["reach"] for k in ok), default=0) or None
     d0 = datetime.fromisoformat(TEST_START)
-    out = ["", f"⚖️ <b>Баланс форматів жовтої (з {d0:%d.%m}, дописи старші за 2 доби):</b>", ""]
+    out = ["", f"⚖️ <b>Баланс форматів жовтої (з {d0:%d.%m}, дописи старші за 2 доби):</b>"]
     ranked = []
     for k, label in LABELS:
         if k not in stats:
             continue
         s = stats[k]
-        line = (f"• {label} – {s['n']} доп., медіана охоплення {fmt(s['reach'])}, "
+        line = (f"• {label} – {s['n']} доп., медіана охопл. {fmt(s['reach'])}, "
                 f"переходів на допис {str(s['visits']).replace('.', ',')}")
         if k in ok and best_v and best_r:
             r_share = s["reach"] / best_r
@@ -135,7 +135,7 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
         out.append(line)
     if base:
         out.append(f"<i>Для довідки: нативні дописи без посилання (статей на сайті немає) – {len(base)} доп., "
-                   f"медіана охоплення {fmt(median(base))}; у коефіцієнт не входять.</i>")
+                   f"медіана охопл. {fmt(median(base))}; у коефіцієнт не входять.</i>")
     if ranked:
         ranked.sort(reverse=True)
         top = [lbl for c, lbl in ranked if ranked[0][0] - c < 0.05]
