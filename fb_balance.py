@@ -2,7 +2,8 @@
 
 Для кожного редакційного допису жовтої з початку тесту (30.11.2026): формат (як дали посилання), охоплення
 і переходи на сайт за UTM-міткою жовтої саме на ту статтю, що в дописі. Далі по форматах:
-  частка охоплення = медіана охоплення формату ÷ медіана охоплення дописів без посилання;
+  частка охоплення = медіана охоплення формату ÷ найкраща така медіана серед форматів із посиланням
+  (9.12.2026, Юля: «без посилання» – нативні дописи, статей на сайті немає, тож це не альтернатива; лише для довідки);
   частка переходів = медіана переходів на допис формату ÷ найкраща така медіана серед форматів;
   коефіцієнт = частка охоплення^W_REACH × частка переходів^W_SITE (типово 0,5/0,5 – корінь із добутку).
 Формат показуємо з коефіцієнтом, лише якщо в ньому ≥ MIN_POSTS дописів. Дописи молодші за 48 год не беремо –
@@ -99,14 +100,11 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
     except Exception as e:  # noqa: BLE001
         log(f"Баланс форматів: помилка {e}")
         return []
-    if not posts:
+    if not posts or not any(p["kind"] in dict(LABELS) for p in posts):
         return []
     for p in posts:
         p["visits"] = vis.get(p["path"], 0) if p["path"] and p["kind"] != "none" else 0
     base = [p["reach"] for p in posts if p["kind"] == "none"]
-    if not base:
-        return []
-    base_med = median(base)
     stats = {}
     for k, _ in LABELS:
         ps = [p for p in posts if p["kind"] == k]
@@ -116,9 +114,9 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
                         "sum_v": sum(p["visits"] for p in ps)}
     ok = [k for k in stats if stats[k]["n"] >= MIN_POSTS]
     best_v = max((stats[k]["visits"] for k in ok), default=0) or None
+    best_r = max((stats[k]["reach"] for k in ok), default=0) or None
     d0 = datetime.fromisoformat(TEST_START)
-    out = ["", f"⚖️ <b>Баланс форматів жовтої (з {d0:%d.%m}, дописи старші за 2 доби):</b>", "",
-           f"• без посилання – {len(base)} доп., медіана охоплення {fmt(base_med)} (база для порівняння)"]
+    out = ["", f"⚖️ <b>Баланс форматів жовтої (з {d0:%d.%m}, дописи старші за 2 доби):</b>", ""]
     ranked = []
     for k, label in LABELS:
         if k not in stats:
@@ -126,8 +124,8 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
         s = stats[k]
         line = (f"• {label} – {s['n']} доп., медіана охоплення {fmt(s['reach'])}, "
                 f"переходів на допис {str(s['visits']).replace('.', ',')}")
-        if k in ok and best_v:
-            r_share = min(s["reach"] / base_med, 1) if base_med else 0
+        if k in ok and best_v and best_r:
+            r_share = s["reach"] / best_r
             v_share = s["visits"] / best_v
             coef = (r_share ** W_REACH) * (v_share ** W_SITE) if r_share and v_share else 0
             ranked.append((coef, label))
@@ -135,6 +133,9 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
         else:
             line += f" (коефіцієнт – від {MIN_POSTS} дописів)"
         out.append(line)
+    if base:
+        out.append(f"<i>Для довідки: нативні дописи без посилання (статей на сайті немає) – {len(base)} доп., "
+                   f"медіана охоплення {fmt(median(base))}; у коефіцієнт не входять.</i>")
     if ranked:
         ranked.sort(reverse=True)
         top = [lbl for c, lbl in ranked if ranked[0][0] - c < 0.05]
@@ -142,8 +143,9 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
                 else "Зараз формати майже рівні: " + " і ".join(f"<b>{x}</b>" for x in top) + "."]
     w = "охоплення і сайт – порівну" if W_REACH == 0.5 else f"охоплення {round(W_REACH * 100)}%, сайт {round(W_SITE * 100)}%"
     out.append(f"<i>Коефіцієнт від 0 до 1: чи формат і охоплення сторінки береже, і на сайт приводить ({w}). "
-               "Переходи – лише на статтю з самого допису, за UTM-міткою жовтої. Медіани, щоб один вибуховий "
-               "допис не перекосив картину. Формат обирають за темою, тож це підказка, а не доказ.</i>")
+               "1 – найкращий серед форматів із посиланням за охопленням чи переходами. Переходи – лише на статтю з самого "
+               "допису, за UTM-міткою жовтої. Медіани, щоб один вибуховий допис не перекосив картину. Поки переходів "
+               "на допис 1–3, кілька дописів можуть змінити результат; підсумок тесту – 28.12.</i>")
     return out
 
 
