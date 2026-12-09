@@ -34,7 +34,8 @@ BUTTONS = [(1, "Доба"), (7, "7 днів"), (30, "30 днів")]   # 8.12.202
 # Меню «соцмережа → період» (рішення Юлі 3–4.12.2026): рядок на соцмережу, натискання одне – одразу звіт лише про неї.
 # Двокрокове меню (спершу соцмережа, потім період) тут повільне: кожне натискання – окремий запуск на GitHub.
 PLATFORMS = [("fb_yellow", "🟡 Жовта FB"), ("fb_white", "⚪ Біла FB"), ("instagram", "📸 Instagram"),
-             ("threads", "🧵 Threads"), ("tiktok", "🎵 TikTok"), ("youtube", "▶️ YouTube"), ("telegram", "✈️ Telegram")]
+             ("threads", "🧵 Threads"), ("tiktok", "🎵 TikTok"), ("youtube", "▶️ YouTube"), ("telegram", "✈️ Telegram"),
+             ("site", "🌐 Сайт")]
 PLAT_KEYS = {k for k, _ in PLATFORMS}
 
 

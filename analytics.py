@@ -18,6 +18,7 @@ import requests
 import threads_api
 import tiktok_api
 import youtube_api
+import ga4
 
 G = "https://graph.facebook.com/v24.0"
 PAGE_ID = os.getenv("FACEBOOK_PAGE_ID", "111460408546782")
@@ -609,7 +610,7 @@ def _gain_lines(d: dict) -> list[str]:
 # Меню «соцмережа → період» (рішення Юлі 3–4.12.2026): ANALYTICS_ONLY – лише один майданчик.
 # Порожньо або «all» – повний звіт, але кожна соцмережа окремим повідомленням.
 PLATFORM_NAMES = {"telegram": "Telegram", "fb_yellow": "Жовта FB", "fb_white": "Біла FB", "instagram": "Instagram",
-                  "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube"}
+                  "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "site": "Сайт acmc.ua"}
 ONLY = os.getenv("ANALYTICS_ONLY", "").strip().lower()
 if ONLY not in PLATFORM_NAMES:
     ONLY = "all"
@@ -629,6 +630,9 @@ def _platform_blocks() -> list[tuple[str, callable]]:
         blocks.append(("tiktok", lambda: section("TikTok @acmc.ua", tiktok_api.stats(SINCE, log), "Перегляди нових відео", "tiktok")))
     if os.getenv("YOUTUBE_API_KEY", "").strip():
         blocks.append(("youtube", lambda: youtube_api.sections(SINCE, log) or ["<b>YouTube</b>: дані недоступні", ""]))
+    # 9.12.2026: сайт – з Google Analytics (повні дні), лише коли є ключ Google
+    if os.getenv("GOOGLE_SA_JSON", "").strip():
+        blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log)))
     return blocks
 
 
@@ -637,7 +641,7 @@ def _footer() -> str:
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
-    word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри"}.get(ONLY, "Охоплення")
+    word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри", "site": "Цифри"}.get(ONLY, "Охоплення")
     parts = [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
@@ -651,6 +655,10 @@ def _footer() -> str:
         parts.append(("Перегляди в Threads і TikTok – це перегляди, а не охоплення. " if ONLY == "all" else "")
                      + "Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів "
                      "майданчика; залученість – реакції, коментарі й поширення на 100 охоплених.")
+    if ONLY in ("all", "site"):
+        parts.append("Сайт – за повні дні до вчора (Google Analytics дораховує добу із запізненням); у дужках – зміна "
+                     "до попереднього такого самого періоду. «Напряму» – переважно Telegram і Viber: вони не передають, "
+                     "звідки прийшов читач.")
     if ONLY == "youtube":
         parts.append("Канали від 1 000 підписників YouTube показує округлено – точна зміна є в YouTube Studio.")
     return "<i>" + " ".join(parts) + "</i>"

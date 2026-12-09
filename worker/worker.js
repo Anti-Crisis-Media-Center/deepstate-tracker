@@ -18,7 +18,7 @@ const RESET_SEC = 60;
 const PLATFORMS = [
   ["fb_yellow", "🟡 Жовта FB"], ["fb_white", "⚪ Біла FB"], ["instagram", "📸 Instagram"],
   ["threads", "🧵 Threads"], ["tiktok", "🎵 TikTok"], ["youtube", "▶️ YouTube"],
-  ["telegram", "✈️ Telegram"], ["all", "🗂 Усе"],
+  ["telegram", "✈️ Telegram"], ["site", "🌐 Сайт"], ["all", "🗂 Усе"],
 ];
 const NAME = Object.fromEntries(PLATFORMS);
 

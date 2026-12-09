@@ -20,7 +20,7 @@ const msg = { message_id: 7, chat: { id: -100 } };
 assert(await send({}, "bad") === 403, "секрет");
 calls.length = 0;
 await send({ callback_query: { id: "1", data: "m:plat", from, message: msg } });
-assert(calls.some(([u, b]) => u.endsWith("editMessageReplyMarkup") && b.reply_markup.inline_keyboard.length === 5), "список соцмереж");
+assert(calls.some(([u, b]) => u.endsWith("editMessageReplyMarkup") && b.reply_markup.inline_keyboard.length === 6), "список соцмереж");
 assert(kv.has("open"), "меню відкрите");
 calls.length = 0;
 await send({ callback_query: { id: "2", data: "m:per:fb_white", from, message: msg } });
