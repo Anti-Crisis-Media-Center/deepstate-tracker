@@ -27,7 +27,7 @@ jobs:
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
           DAYS: ${{ inputs.days }}
           PAGE: ${{ inputs.page }}
-        run: python ga4.py
+        run: python ga4.py && python audience_probe.py
       - if: ${{ inputs.gsc }}
         env:
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
