@@ -137,7 +137,9 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
         out.append(line)
     if ranked:
         ranked.sort(reverse=True)
-        out += ["", f"Зараз найкращий баланс: <b>{ranked[0][1]}</b>."]
+        top = [lbl for c, lbl in ranked if ranked[0][0] - c < 0.05]
+        out += ["", f"Зараз найкращий баланс: <b>{top[0]}</b>." if len(top) == 1
+                else "Зараз формати майже рівні: " + " і ".join(f"<b>{x}</b>" for x in top) + "."]
     w = "охоплення і сайт – порівну" if W_REACH == 0.5 else f"охоплення {round(W_REACH * 100)}%, сайт {round(W_SITE * 100)}%"
     out.append(f"<i>Коефіцієнт від 0 до 1: чи формат і охоплення сторінки береже, і на сайт приводить ({w}). "
                "Переходи – лише на статтю з самого допису, за UTM-міткою жовтої. Медіани, щоб один вибуховий "
