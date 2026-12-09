@@ -416,7 +416,7 @@ def audience_section(days: int, fmt, log=print) -> list[str]:
             who.append("• Інтереси (за Google): " + ", ".join(n for n, _ in top))
     if who:
         allu = sum(int(r[1]) for r in age) or 1
-        who.append(f"<i>Вік, стать та інтереси Google знає лише про ~{pct(ka, allu)}% читачів (тих, хто увійшов у "
+        who.append(f"ℹ️ <i>Вік, стать та інтереси Google знає лише про ~{pct(ka, allu)}% читачів (тих, хто увійшов у "
                    "свій Google-акаунт) – це орієнтир, а не точний портрет.</i>")
         sections.append(("Хто читає", who))
     out: list[str] = []

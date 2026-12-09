@@ -611,7 +611,7 @@ def _gain_lines(d: dict) -> list[str]:
     if not g:
         return []
     if g.get("pending"):
-        return ["<i>Що саме дало охоплення сторінки – з 30.11 (бот щоранку записує охоплення дописів).</i>"]
+        return ["ℹ️ <i>Що саме дало охоплення сторінки – з 30.11 (бот щоранку записує охоплення дописів).</i>"]
     items = g["items"]
     per = (f"{g['to']:%d.%m}" if g["from"] == g["to"] else f"{g['from']:%d.%m}–{g['to']:%d.%m}")
     out = [f"Найбільше охопл. за {per} дали:" if items else f"Дописи сторінки за {per} охоплення не набрали."]
@@ -636,7 +636,7 @@ def _gain_lines(d: dict) -> list[str]:
     elif items:
         out.append(f"Дописи сторінки разом: +{fmt(total)}")
     if g.get("partial"):
-        out.append(f"<i>Знімки є лише з {g['from']:%d.%m} – розкладка неповна.</i>")
+        out.append(f"ℹ️ <i>Знімки є лише з {g['from']:%d.%m} – розкладка неповна.</i>")
     return out
 
 
@@ -723,7 +723,7 @@ def _footer() -> str:
         parts.append(site_note)
     if ONLY == "youtube":
         parts.append("Канали від 1 000 підписників YouTube показує округлено – точна зміна є в YouTube Studio.")
-    return "<i>" + " ".join(parts) + "</i>"
+    return "ℹ️ <i>" + " ".join(parts) + "</i>"
 
 
 def build() -> str:
