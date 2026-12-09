@@ -17,7 +17,8 @@
   "2026-12-06": "2026-12-05T18:00+02:00",
   "2026-12-07": "no-events",
   "2026-12-08": "no-events",
-  "2026-12-09": "2026-12-08T18:00+02:00"
+  "2026-12-09": "2026-12-08T18:00+02:00",
+  "2026-12-10": "2026-12-09T18:00+02:00"
  },
  "published": {
   "2026-11-19": "no-events",
@@ -107,11 +108,6 @@
   }
  },
  "seen_cards": {
-  "1o3rT9A4-GFLFVYeA03kir8bS1Ui2NoQF": {
-   "1dYBEstmY6fr_hS_CgHyVPjt7OCaYbRwz": "2026-12-02T20:50:18.295Z",
-   "1LsILtDAm0Q_nKs9IauwaHccnDqAYSS-Y": "2026-12-02T20:50:10.190Z",
-   "1Lrv3cyP_1kWLBKkEHpjQgE7jOhJNZC0G": "2026-12-02T20:50:03.008Z"
-  },
   "1xslzp545-QafG-PXAMuWnHCkhTA29jxV": {
    "15J8fR3Y7UEMA2arzvqCpzpCFeP2A7RWg": "2026-12-02T10:56:55.583Z",
    "1zeKy6re9J3cImBFwymDSQXzP0EQb-hQO": "2026-12-02T10:54:43.308Z",
@@ -122,13 +118,13 @@
  },
  "seen_cal": {
   "tpccuo87k5rf7ctqpo4m4e5ukg_20261209": {
-   "sig": "4d29c0dd7cba",
+   "sig": "de699805c54a",
    "sec": {
     "tg": "d2b8919bf520",
     "fb": "5e301b49265e",
     "fby": "041242ee5e0c",
     "fbc": "2c1f0790eafb",
-    "ig": "074dff3a3f58",
+    "ig": "d1f755053121",
     "topic": "e95cd652a861",
     "threads": "0c7b7574d4e6",
     "thc": "51795dd60592",
@@ -161,12 +157,12 @@
    }
   },
   "944aekoo5ph7qgqs7quv1bedqs_20261225": {
-   "sig": "e32dbb1923cf",
+   "sig": "3732190440ef",
    "sec": {
     "tg": "b217d0e9ecd3",
     "fb": "5cb6a940be22",
     "fby": "b843c6fec490",
-    "ig": "de7c94efdf5d",
+    "ig": "6618d720e41f",
     "topic": "274fa88e23fa",
     "threads": "e8d81860e304",
     "stories": "da39a3ee5e6b"
@@ -203,7 +199,11 @@
   "4hqobdvk6g63m0hoqjo0e5fs05_20270225": {
    "sig": "02e1d02d659c",
    "sec": {}
+  },
+  "0dgs68bhllpeg06f2qa3fcj7ut_20270309": {
+   "sig": "2ea8758f6839",
+   "sec": {}
   }
  },
- "seen_cal_ts": "2026-12-08T16:00:20Z"
+ "seen_cal_ts": "2026-12-09T16:00:31Z"
 }
