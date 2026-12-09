@@ -31,6 +31,14 @@ const gh = calls.find(([u]) => u.includes("api.github.com"));
 const upd = JSON.parse(Buffer.from(gh[1].inputs.update, "base64").toString("utf8"));
 assert(upd.callback_query.data === "rep:fb_white:7" && upd.callback_query.from.first_name === "Тетяна", "замовлення на GitHub");
 assert(!kv.has("open"), "меню закрите");
+// вкладене меню «Сайт»
+calls.length = 0;
+await send({ callback_query: { id: "s1", data: "m:site", from, message: msg } });
+assert(JSON.stringify(calls).includes("m:per:site_content"), "підменю сайту");
+calls.length = 0;
+await send({ callback_query: { id: "s2", data: "m:per:site_content", from, message: msg } });
+assert(JSON.stringify(calls).includes("rep:site_content:7") && JSON.stringify(calls).includes('"m:site"'), "періоди сайту, назад – у підменю");
+assert(platFromAsk(askText("Іра", "site_content")) === "site_content", "інший період для сайту");
 // інший період
 calls.length = 0;
 await send({ callback_query: { id: "4", data: "ask:all", from, message: msg } });

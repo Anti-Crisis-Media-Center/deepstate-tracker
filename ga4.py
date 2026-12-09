@@ -126,7 +126,7 @@ def _clean_title(title: str) -> str:
     return " ".join(title.replace(" - Антикризовий медіа-центр", "").replace(" – Антикризовий медіа-центр", "").split())
 
 
-def site_section(days: int, fmt, delta, log=print) -> list[str]:
+def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[str]:
     """Сайт за повні дні (GA4 дораховує останню добу із запізненням): останні days днів до вчора."""
     from datetime import date, timedelta
     try:
@@ -188,6 +188,9 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
         src_lines = []
         for name, n in sorted(groups.items(), key=lambda x: -x[1])[:7]:
             line = f"• {name} – {fmt(n)} ({round(n / total * 100)}%)"
+            if name.startswith(("Пошук", "Google News")):   # 9.12.2026: деталі – у «Що заходить» (Search Console)
+                line += (" – деталі нижче, у «Агрегатори і Google»" if part == "full"
+                         else " – деталі в «📰 Що заходить»")
             if name.startswith("Напряму") and bots_n:   # боти рахуються лише серед «напряму» – див. _bot_filter
                 line = (f"⚠️ {name} – {fmt(n)} ({round(n / total * 100)}%), з них схожі на ботів ≈ {fmt(bots_n)}; "
                         f"справжніх ≈ {fmt(max(n - bots_n, 0))}")
@@ -244,7 +247,11 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
             sections.append(("Агрегатори і Google – що заходить", agg))
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: {e}")
-    out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"]
+    keep = {"traffic": ("Відвідування", "Звідки прийшли", "З наших соцмереж (UTM-мітки)"),
+            "content": ("Топ статей на сайті (перегляди)", "Агрегатори і Google – що заходить")}.get(part)
+    if keep:
+        sections = [x for x in sections if x[0] in keep]
+    out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"] if part == "full" else []
     for i, (title, lines) in enumerate(sections, 1):
         out += ["", f"<b>{i}. {title}</b>"] + lines
     out.append("")
@@ -286,6 +293,7 @@ if __name__ == "__main__":
         print("  " + " / ".join(r[:-1]) + f" – {r[-1]}")
     fmt = lambda n: f"{int(n):,}".replace(",", " ") if n is not None else "—"  # noqa: E731
     dl = lambda c, p: "" if not p else f" ({round((c - p) / p * 100):+d}%)"  # noqa: E731
-    print("\n--- Розділ звіту ---")
-    print("\n".join(site_section(days, fmt, dl)))
+    for part in ("full", "traffic", "content"):
+        print(f"\n--- Розділ звіту: {part} ---")
+        print("\n".join(site_section(days, fmt, dl, part=part)))
     sys.exit(0)

@@ -35,7 +35,8 @@ BUTTONS = [(1, "Доба"), (7, "7 днів"), (30, "30 днів")]   # 8.12.202
 # Двокрокове меню (спершу соцмережа, потім період) тут повільне: кожне натискання – окремий запуск на GitHub.
 PLATFORMS = [("fb_yellow", "🟡 Жовта FB"), ("fb_white", "⚪ Біла FB"), ("instagram", "📸 Instagram"),
              ("threads", "🧵 Threads"), ("tiktok", "🎵 TikTok"), ("youtube", "▶️ YouTube"), ("telegram", "✈️ Telegram"),
-             ("site", "🌐 Сайт")]
+             ("site", "🌐 Сайт – повний звіт"), ("site_traffic", "🌐 Сайт: відвідування і джерела"),
+             ("site_content", "🌐 Сайт: що заходить")]
 PLAT_KEYS = {k for k, _ in PLATFORMS}
 
 

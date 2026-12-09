@@ -20,7 +20,11 @@ const PLATFORMS = [
   ["threads", "🧵 Threads"], ["tiktok", "🎵 TikTok"], ["youtube", "▶️ YouTube"],
   ["telegram", "✈️ Telegram"], ["site", "🌐 Сайт"], ["all", "🗂 Усе"],
 ];
-const NAME = Object.fromEntries(PLATFORMS);
+// 9.12.2026 (Юля): «Сайт» – вкладене меню, щоб кожен брав своє і звіт був коротший
+const SITE = [
+  ["site_traffic", "📈 Відвідування і джерела"], ["site_content", "📰 Що заходить (теми)"], ["site", "🗂 Повний звіт сайту"],
+];
+const NAME = Object.fromEntries([...PLATFORMS, ...SITE]);
 
 const btn = (text, data) => ({ text, callback_data: data });
 
@@ -31,17 +35,21 @@ export function mainKb() {
 export function platKb() {
   const rows = [];
   for (let i = 0; i < PLATFORMS.length; i += 2) {
-    rows.push(PLATFORMS.slice(i, i + 2).map(([k, n]) => btn(n, `m:per:${k}`)));
+    rows.push(PLATFORMS.slice(i, i + 2).map(([k, n]) => btn(n, k === "site" ? "m:site" : `m:per:${k}`)));
   }
   rows.push([btn("← Назад", "m:main")]);
   return { inline_keyboard: rows };
+}
+
+export function siteKb() {
+  return { inline_keyboard: [...SITE.map(([k, n]) => [btn(n, `m:per:${k}`)]), [btn("← Назад", "m:plat")]] };
 }
 
 export function perKb(plat) {
   return { inline_keyboard: [
     [btn("Доба", `rep:${plat}:1`), btn("7 днів", `rep:${plat}:7`), btn("30 днів", `rep:${plat}:30`)],
     [btn("✏️ Інший період", `ask:${plat}`)],
-    [btn("← Назад", "m:plat")],
+    [btn("← Назад", plat.startsWith("site") ? "m:site" : "m:plat")],
   ] };
 }
 
@@ -54,7 +62,7 @@ export function askText(who, plat) {
 export function platFromAsk(text) {
   const m = /звіт «(.+?)»\?/.exec(text || "");
   if (!m) return null;
-  const hit = PLATFORMS.find(([, n]) => n === m[1]);
+  const hit = [...PLATFORMS, ...SITE].find(([, n]) => n === m[1]);
   return hit ? hit[0] : null;
 }
 
@@ -118,6 +126,9 @@ async function onCallback(env, cq) {
   } else if (data === "m:plat") {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
     await setMenu(env, chat, mid, platKb(), true);
+  } else if (data === "m:site") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, siteKb(), true);
   } else if ((m = /^m:per:([a-z_]+)$/.exec(data)) && NAME[m[1]]) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
     await setMenu(env, chat, mid, perKb(m[1]), true);

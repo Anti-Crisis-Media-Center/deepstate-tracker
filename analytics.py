@@ -610,7 +610,8 @@ def _gain_lines(d: dict) -> list[str]:
 # Меню «соцмережа → період» (рішення Юлі 3–4.12.2026): ANALYTICS_ONLY – лише один майданчик.
 # Порожньо або «all» – повний звіт, але кожна соцмережа окремим повідомленням.
 PLATFORM_NAMES = {"telegram": "Telegram", "fb_yellow": "Жовта FB", "fb_white": "Біла FB", "instagram": "Instagram",
-                  "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "site": "Сайт acmc.ua"}
+                  "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "site": "Сайт acmc.ua",
+                  "site_traffic": "Сайт acmc.ua – відвідування і джерела", "site_content": "Сайт acmc.ua – що заходить"}
 ONLY = os.getenv("ANALYTICS_ONLY", "").strip().lower()
 if ONLY not in PLATFORM_NAMES:
     ONLY = "all"
@@ -633,6 +634,8 @@ def _platform_blocks() -> list[tuple[str, callable]]:
     # 9.12.2026: сайт – з Google Analytics (повні дні), лише коли є ключ Google
     if os.getenv("GOOGLE_SA_JSON", "").strip():
         blocks.append(("site", lambda: ga4.site_section(DAYS, fmt, delta, log)))
+        blocks.append(("site_traffic", lambda: ga4.site_section(DAYS, fmt, delta, log, part="traffic")))
+        blocks.append(("site_content", lambda: ga4.site_section(DAYS, fmt, delta, log, part="content")))
     return blocks
 
 
@@ -641,8 +644,8 @@ def _footer() -> str:
     prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
-    word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри", "site": "Цифри"}.get(ONLY, "Охоплення")
-    parts = [] if ONLY == "site" else [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
+    word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри"}.get(ONLY, "Охоплення")
+    parts = [] if ONLY.startswith("site") else [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
                      "(одразу чи пізніше за 15 хв), відео, без посилання.")
@@ -655,12 +658,22 @@ def _footer() -> str:
         parts.append(("Перегляди в Threads і TikTok – це перегляди, а не охоплення. " if ONLY == "all" else "")
                      + "Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів "
                      "майданчика; залученість – реакції, коментарі й поширення на 100 охоплених.")
-    if ONLY in ("all", "site"):
-        parts.append("Сайт – за повні дні до вчора (Google Analytics дораховує добу із запізненням); у дужках – зміна "
-                     "до попереднього такого самого періоду. «Напряму» – переважно Telegram і Viber: вони не передають, "
-                     "звідки прийшов читач. Блок «Google» – із Search Console: переходи з пошуку, Discover (у Search Console – «Рекомендації», стрічка "
-                     "рекомендацій Google на телефоні) і Google News; ці дані запізнюються на 2–3 дні, тож період там "
-                     "зсунутий назад.")
+    if ONLY == "all" or ONLY.startswith("site"):
+        # 9.12.2026 (Юля): у примітці – конкретні дати, щоб було видно, що Google зсунутий назад
+        _y = (NOW.astimezone(ZoneInfo("Europe/Kyiv")) - timedelta(days=1)).date()
+        _g = _y - timedelta(days=2)
+        _d = lambda e: f"{e:%d.%m}" if DAYS == 1 else f"{e - timedelta(days=DAYS - 1):%d.%m}–{e:%d.%m}"  # noqa: E731
+        site_note = (f"Сайт – за {_d(_y)} (повні дні до вчора: Google Analytics дораховує добу із запізненням); "
+                     "у дужках – зміна до попереднього такого самого періоду.")
+        if ONLY in ("all", "site", "site_traffic"):
+            site_note += (" «Напряму» – переважно Telegram і Viber: вони не передають, звідки прийшов читач; "
+                          "боти визначаються приблизно (напряму + з комп'ютера + не з України).")
+        if ONLY in ("all", "site", "site_content"):
+            site_note += (f" ukr.net – теж за {_d(_y)}. Google (пошук, Discover, Google News) – за {_d(_g)}: Search Console "
+                          "віддає дані на 2–3 дні пізніше, тож порівнюйте зі «серединою» періоду сайту."
+                          + (" Цифри Google тут і в «Звідки прийшли» трохи різняться – це різні системи підрахунку "
+                             "й різні дати." if ONLY != "site_content" else ""))
+        parts.append(site_note)
     if ONLY == "youtube":
         parts.append("Канали від 1 000 підписників YouTube показує округлено – точна зміна є в YouTube Studio.")
     return "<i>" + " ".join(parts) + "</i>"
@@ -672,14 +685,14 @@ def build() -> str:
     kyiv = ZoneInfo("Europe/Kyiv")
     s_, e_ = SINCE.astimezone(kyiv), NOW.astimezone(kyiv)
     label = (f"{s_:%d.%m %H:%M} – {e_:%d.%m %H:%M}" if DAYS <= 3 else f"{s_:%d.%m}–{e_:%d.%m}")
-    if ONLY == "site":   # 9.12.2026: сайт – лише повні дні до вчора, тож і в заголовку дати, а не години
+    if ONLY.startswith("site"):   # 9.12.2026: сайт – лише повні дні до вчора, тож і в заголовку дати, а не години
         y = (NOW.astimezone(kyiv) - timedelta(days=1)).date()
         f = y - timedelta(days=DAYS - 1)
         label = f"{y:%d.%m}" if DAYS == 1 else f"{f:%d.%m}–{y:%d.%m}"
     head = f"📊 <b>Аналітика АКМЦ: {label}</b>" if ONLY == "all" else f"📊 <b>{PLATFORM_NAMES[ONLY]}: {label}</b>"
     chunks = []
     for key, make in _platform_blocks():
-        if ONLY in ("all", key):
+        if ONLY == key or (ONLY == "all" and not key.startswith("site_")):
             chunks.append("\n".join(make()).strip())
     if not chunks:   # напр. TikTok без доступу
         chunks = [f"<b>{PLATFORM_NAMES[ONLY]}</b>: для цього майданчика в бота зараз немає даних"]
