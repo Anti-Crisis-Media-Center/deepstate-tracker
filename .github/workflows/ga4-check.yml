@@ -1,0 +1,22 @@
+name: Службове — перевірка GA4
+# 9.12.2026: чи бачить бот статистику сайту acmc.ua (Google Analytics). Лише читає, нічого не публікує.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "За скільки днів"
+        default: "7"
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests google-auth
+      - env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          DAYS: ${{ inputs.days }}
+        run: python ga4.py
