@@ -80,7 +80,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
             out.append(f"{name}: переходи – <b>{fmt(c)}</b>{delta(c, p)}")
             tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 3) if int(r["clicks"]) >= 2][:n_top]
             if tops:
-                out.append(intro)
+                out += ["", intro]
                 for i, r in enumerate(tops, 1):
                     n = int(r["clicks"])
                     out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – {fmt(n)}" if dim == "query"
@@ -98,11 +98,11 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
                     top_day = query(tok, site, str(pday), str(pday), typ, ["page"], 1)
                     if top_day:
                         line += " (" + link(top_day[0]["keys"][0], int(top_day[0]["clicks"])) + ")"
-                    out.append(line)
+                    out += ["", line]
                     if days >= 7 and avg:
                         ratio = c / days / avg
                         verdict = ("вище" if ratio >= 1.3 else "нижче" if ratio <= 0.7 else "на рівні")
-                        out.append(f"Цей період – {verdict} звичайного для Discover (≈{fmt(round(c / days))} на день).")
+                        out += [""]; out.append(f"Цей період – {verdict} звичайного для Discover (≈{fmt(round(c / days))} на день).")
         return f"Далі – Google (Search Console, {per}; дані запізнюються на 2–3 дні)", out
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: помилка {e}")

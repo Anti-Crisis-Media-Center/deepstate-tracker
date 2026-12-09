@@ -232,8 +232,12 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full") -> list[s
             if uk:
                 import html as _h
                 n_uk = groups.get("ukr.net", 0)
-                agg.append(f"🟦 ukr.net ({per}): відвідування – <b>{fmt(n_uk)}</b>")
-                agg.append("Що читали:")
+                p_uk = rows(run_report({"dateRanges": [{"startDate": pstart.isoformat(), "endDate": pend.isoformat()}],
+                                        "metrics": [{"name": "sessions"}],
+                                        "dimensionFilter": {"filter": {"fieldName": "sessionSource", "stringFilter": {
+                                            "value": "ukr.net", "matchType": "CONTAINS"}}}}, tok))
+                p_uk = int(p_uk[0][0]) if p_uk else None
+                agg += [f"🟦 ukr.net ({per}): відвідування – <b>{fmt(n_uk)}</b>{delta(n_uk, p_uk)}", "", "Що читали:"]
                 for i, (title, path, n) in enumerate(uk, 1):
                     t = _clean_title(title)
                     t = t[:65] + ("…" if len(t) > 65 else "")
@@ -293,7 +297,9 @@ if __name__ == "__main__":
         print("  " + " / ".join(r[:-1]) + f" – {r[-1]}")
     fmt = lambda n: f"{int(n):,}".replace(",", " ") if n is not None else "—"  # noqa: E731
     dl = lambda c, p: "" if not p else f" ({round((c - p) / p * 100):+d}%)"  # noqa: E731
+    import re as _re
     for part in ("full", "traffic", "content"):
-        print(f"\n--- Розділ звіту: {part} ---")
-        print("\n".join(site_section(days, fmt, dl, part=part)))
+        txt = "\n".join(site_section(days, fmt, dl, part=part))
+        print(f"\n--- Розділ звіту: {part} (видимих символів: {len(_re.sub(r'<[^>]+>', '', txt))}) ---")
+        print(txt)
     sys.exit(0)
