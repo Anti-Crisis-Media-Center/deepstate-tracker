@@ -78,7 +78,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
             if out:
                 out.append("")
             out.append(f"{name}: переходи – <b>{fmt(c)}</b>{delta(c, p)}")
-            tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 3) if int(r["clicks"]) > 0][:n_top]
+            tops = [r for r in query(tok, site, *cur, typ, [dim], n_top + 3) if int(r["clicks"]) >= 2][:n_top]
             if tops:
                 out.append(intro)
                 for i, r in enumerate(tops, 1):
@@ -93,7 +93,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
                     peak = max(daily, key=lambda r: r["clicks"])
                     pday = dt.date.fromisoformat(peak["keys"][0])
                     avg = total / 90
-                    line = (f"За 3 місяці: {fmt(total)} переходів, у середньому {fmt(round(avg))} на день; "
+                    line = (f"Переходи за 3 місяці: {fmt(total)}, у середньому {fmt(round(avg))} на день; "
                             f"найбільший сплеск {pday:%d.%m} – {fmt(int(peak['clicks']))}")
                     top_day = query(tok, site, str(pday), str(pday), typ, ["page"], 1)
                     if top_day:

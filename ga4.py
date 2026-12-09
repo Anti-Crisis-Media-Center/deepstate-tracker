@@ -166,7 +166,7 @@ def site_section(days: int, fmt, delta, log=print) -> list[str]:
     per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
     # 9.12.2026 (Юля: «як каша») – пронумеровані розділи з порожнім рядком між ними, списки замість полотна
     sections: list[tuple[str, list[str]]] = []
-    visits = [f"• Відвідування: <b>{fmt(c[0])}</b>{delta(c[0], p[0])}",
+    visits = [f"• Усього: <b>{fmt(c[0])}</b>{delta(c[0], p[0])}",
               f"• Читачі: {fmt(c[1])}{delta(c[1], p[1])}",
               f"• Перегляди сторінок: {fmt(c[2])}{delta(c[2], p[2])}"]
     try:
