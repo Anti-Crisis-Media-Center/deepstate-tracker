@@ -82,8 +82,11 @@ def ga4(days=90):
 
 
 if __name__ == "__main__":
-    robots()
-    firewall()
+    for f in (robots, firewall):
+        try:
+            f()
+        except Exception as e:  # noqa: BLE001
+            print(f"{f.__name__}: сайт не відповів ({type(e).__name__})")
     if os.environ.get("GOOGLE_SA_JSON"):
         ga4(int(os.environ.get("DAYS", "90")))
 
