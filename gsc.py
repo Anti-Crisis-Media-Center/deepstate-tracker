@@ -95,8 +95,8 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
                     out += ["", f"🎯 Де нас бачать, але не клікають ({o_start:%d.%m}–{end:%d.%m}; запит, де Google "
                                 "показав наш сайт, але ми не нагорі – люди клікнули на інших):"]
                     for i, r in enumerate(miss[:5], 1):
-                        out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – {fmt(int(r['impressions']))} показів, "
-                                   f"{fmt(int(r['clicks']))} переходів, позиція {round(r['position'])}")
+                        out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – покази {fmt(int(r['impressions']))}, "
+                                   f"переходи {fmt(int(r['clicks']))}, позиція {round(r['position'])}")
             if typ == "discover":   # картина за 3 місяці – Discover приходить сплесками
                 q_end, q_start = end, end - dt.timedelta(days=89)
                 daily = query(tok, site, str(q_start), str(q_end), typ, ["date"], 100)
