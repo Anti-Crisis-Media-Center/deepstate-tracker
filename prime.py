@@ -81,11 +81,11 @@ def _summary(rows, unit, fmt):
 def _fb(A, page_id, ptok, since):
     rows = []
     for p in _pages(A, f"{A.G}/{page_id}/posts", access_token=ptok, limit=100, since=int(since.timestamp()),
-                    fields="id,message,created_time,insights.metric(post_impressions_unique)"):
+                    fields="id,message,created_time,insights.metric(post_total_media_view_unique)"):
         if _rub(A, p.get("message")):
             continue
         t = datetime.fromisoformat(p["created_time"].replace("+0000", "+00:00")).astimezone(K)
-        rows.append((t, _ins(p, "post_impressions_unique")))
+        rows.append((t, _ins(p, "post_total_media_view_unique")))
     return rows
 
 
