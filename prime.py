@@ -25,7 +25,8 @@ import requests
 K = ZoneInfo("Europe/Kyiv")
 DAYS = 90
 MIN_POSTS = 3
-SLOTS = [(6, 9), (9, 11), (11, 13), (13, 15), (15, 17), (17, 19), (19, 21), (21, 24)]
+# 10.12.2026 (Таня/Юля): рівні двогодинні проміжки з 6:00 + ніч, щоб ранок 6–8 рахувався окремо
+SLOTS = [(0, 6), (6, 8), (8, 10), (10, 12), (12, 14), (14, 16), (16, 18), (18, 20), (20, 22), (22, 24)]
 WD = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
 START = datetime.combine(date.fromisoformat(os.getenv("PRIME_START", "2026-12-11")), datetime.min.time(), K)
 
@@ -93,6 +94,10 @@ def _summary(rows, unit, fmt):
             todo.append(f"{a:02d}:00–{b:02d}:00 ({n} з {MIN_POSTS})")
     if todo:
         out.append("• Що перевірити (дописів поки замало, ці години не порівнювались): " + ", ".join(todo))
+    # усі перевірені проміжки по порядку – щоб видно було й ранок, і обід, а не лише краще/гірше
+    allst = sorted(stats, key=lambda x: x[1])
+    if len(allst) > 3:
+        out.append("• Усі проміжки: " + " · ".join(f"{a:02d}–{b:02d} – {fmt(m)} ({n})" for m, a, b, n in allst))
     days = []
     for i, n in enumerate(WD):
         vv = [r[1] for r in rows if r[0].weekday() == i]
