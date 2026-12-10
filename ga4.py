@@ -115,11 +115,59 @@ def _group(source: str, medium: str) -> str:
         return "Google News"
     if m == "organic":
         return "Пошук (Google, Bing)"
-    if "chatgpt" in s or "perplexity" in s or "gemini" in s or m == "ai-assistant":
-        return "ШІ-асистенти"
+    if s.startswith("chatgpt.com/"):   # 11.12.2026: «chatgpt.com////» – боти з Китаю (1% залучених, 0 с)
+        return "⚠️ Боти під виглядом ChatGPT"
+    if _ai_name(s) or m == "ai-assistant":
+        return "ШІ-асистенти (ChatGPT, Gemini…)"
     if "t.me" in s or "telegram" in s:
         return "Telegram"
     return "Інші сайти"
+
+
+AI_NAMES = [(("chatgpt", "openai"), "ChatGPT"), (("gemini", "bard"), "Gemini"), (("perplexity",), "Perplexity"),
+            (("claude", "anthropic"), "Claude"), (("copilot", "bing.com/chat", "edgeservices"), "Copilot"),
+            (("deepseek",), "DeepSeek"), (("grok",), "Grok"), (("meta.ai",), "Meta AI"), (("mistral",), "Mistral")]
+
+
+def _ai_name(source: str) -> str | None:
+    """Назва ШІ-асистента за джерелом GA4; None – не ШІ. «chatgpt.com////…» – боти, не люди."""
+    s = source.lower()
+    if s.startswith("chatgpt.com/"):
+        return None
+    for keys, name in AI_NAMES:
+        if any(k in s for k in keys):
+            return name
+    return None
+
+
+def ai_block(rng: list, tok: str, fmt, title_of, limit: int = 5) -> list[str]:
+    """11.12.2026 (Юля): з яких ШІ-асистентів приходять люди і на які статті."""
+    import html as _h
+    data = rows(run_report({"dateRanges": rng, "dimensions": [{"name": "sessionSource"}, {"name": "landingPage"}],
+                            "metrics": [{"name": "sessions"}], "limit": 5000}, tok))
+    by_ai: dict[str, int] = {}
+    by_page: dict[str, int] = {}
+    for src, page, n in data:
+        name = _ai_name(src)
+        if not name:
+            continue
+        by_ai[name] = by_ai.get(name, 0) + int(n)
+        if page and page != "(not set)":
+            page = page.removesuffix("/").removesuffix("/amp").rstrip("/") + "/"
+            by_page[page] = by_page.get(page, 0) + int(n)
+    if not by_ai:
+        return []
+    out = ["Хто привів: " + ", ".join(f"{k} {fmt(v)}" for k, v in sorted(by_ai.items(), key=lambda x: -x[1]))]
+    tops = [x for x in sorted(by_page.items(), key=lambda x: -x[1]) if x[0] != "/"][:limit]
+    if tops:
+        out += ["", "На які статті:"]
+        for i, (path, n) in enumerate(tops, 1):
+            t = title_of(path) or path.strip("/")
+            t = t[:65] + ("…" if len(t) > 65 else "")
+            out.append(f'  {i}. <a href="https://acmc.ua{_h.escape(path)}">{_h.escape(t)}</a> – {fmt(n)}')
+    out += ["", "ℹ️ Це люди, які клікнули посилання на нас у відповіді ШІ. Боти, що маскуються під ChatGPT, "
+            "сюди не входять."]
+    return out
 
 
 def _clean_title(title: str) -> str:
@@ -188,8 +236,9 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
         src_lines = []
         for name, n in sorted(groups.items(), key=lambda x: -x[1])[:7]:
             line = f"• {name} – {fmt(n)} ({round(n / total * 100)}%)"
-            if name.startswith(("Пошук", "Google News")):   # 9.12.2026: деталі – у «Що заходить» (Search Console)
-                line += (" – деталі нижче, у «Агрегатори і Google»" if part == "full"
+            if name.startswith(("Пошук", "Google News", "ШІ-асистенти")):   # 9.12.2026: деталі – у «Що заходить» (Search Console)
+                where = "«Із ШІ-асистентів»" if name.startswith("ШІ") else "«Агрегатори і Google»"
+                line += (f" – деталі нижче, у {where}" if part == "full"
                          else " – деталі в «💛 Що заходить»")
             if name.startswith("Напряму") and bots_n:   # боти рахуються лише серед «напряму» – див. _bot_filter
                 line = (f"• {name} – {fmt(n)} ({round(n / total * 100)}%), ⚠️ з них схожі на ботів ≈ {fmt(bots_n)}; "
@@ -251,8 +300,22 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
             sections.append(("Агрегатори і Google – що заходить", agg))
     except Exception as e:  # noqa: BLE001
         log(f"Search Console: {e}")
+    try:   # 11.12.2026: ШІ-асистенти
+        def _t(path: str) -> str | None:
+            r = rows(run_report({"dateRanges": cur, "dimensions": [{"name": "pageTitle"}],
+                                 "metrics": [{"name": "screenPageViews"}], "limit": 1,
+                                 "dimensionFilter": {"filter": {"fieldName": "pagePath", "stringFilter": {
+                                     "value": path.rstrip("/"), "matchType": "BEGINS_WITH"}}},
+                                 "orderBys": [{"metric": {"metricName": "screenPageViews"}, "desc": True}]}, tok))
+            return _clean_title(r[0][0]) if r else None
+        ai = ai_block(cur, tok, fmt, _t)
+        if ai:
+            sections.append(("Із ШІ-асистентів (ChatGPT, Gemini, Claude…)", ai))
+    except Exception as e:  # noqa: BLE001
+        log(f"GA4: ШІ-асистенти – помилка {e}")
     keep = {"traffic": ("Відвідування", "Звідки прийшли", "З наших соцмереж (UTM-мітки)"),
-            "content": ("Топ статей на сайті (перегляди)", "Агрегатори і Google – що заходить")}.get(part)
+            "content": ("Топ статей на сайті (перегляди)", "Агрегатори і Google – що заходить",
+                        "Із ШІ-асистентів (ChatGPT, Gemini, Claude…)")}.get(part)
     if keep:
         sections = [x for x in sections if x[0] in keep]
     out = [f"<b>🌐 Сайт acmc.ua</b> (повні дні: {per})"] if part == "full" and show_title else []
