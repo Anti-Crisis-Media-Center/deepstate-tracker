@@ -78,10 +78,11 @@ def _summary(rows, unit, fmt):
     if not stats:
         return ["дописи надто розкидані в часі – висновків не робимо"]
     best = stats[0]
-    out = [f"• Найкраще: <b>{best[1]:02d}:00–{best[2]:02d}:00</b> – медіана {fmt(best[0])} {unit} ({best[3]} доп.)"]
+    warn = lambda n: " ⚠️ мало дописів – може бути випадковість" if n < 10 else ""  # noqa: E731
+    out = [f"• Найкраще: <b>{best[1]:02d}:00–{best[2]:02d}:00</b> – медіана {fmt(best[0])} {unit} ({best[3]} доп.){warn(best[3])}"]
     if len(stats) > 1:
         s = stats[1]
-        out.append(f"• Далі: {s[1]:02d}:00–{s[2]:02d}:00 – {fmt(s[0])} {unit} ({s[3]} доп.)")
+        out.append(f"• Далі: {s[1]:02d}:00–{s[2]:02d}:00 – {fmt(s[0])} {unit} ({s[3]} доп.){warn(s[3])}")
     if len(stats) > 2:
         w = stats[-1]
         out.append(f"• Найслабше: {w[1]:02d}:00–{w[2]:02d}:00 – {fmt(w[0])} {unit} ({w[3]} доп.)")
@@ -247,7 +248,8 @@ def before_after(data, fmt) -> list[str]:
     out = []
     for key, name, unit, rows in data:
         base = [r for r in rows if START - timedelta(days=DAYS) <= r[0] < START]
-        st = _slot_stats(base)[:2]
+        allb = _slot_stats(base)   # рекомендуємо проміжки, де ≥10 дописів, якщо такі є – щоб не будувати розклад на випадковості
+        st = ([x for x in allb if x[3] >= 10] or allb)[:2]
         if len(st) < 1:
             continue
         rec = [(a, b) for _, a, b, _ in st]
