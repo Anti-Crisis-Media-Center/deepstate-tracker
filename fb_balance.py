@@ -134,7 +134,7 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
             line += f" (коефіцієнт – від {MIN_POSTS} дописів)"
         out.append(line)
     if base:
-        out.append(f"• Для порівняння: нативні дописи без посилання (статей на сайті немає) – {len(base)} доп., "
+        out.append(f"• для порівняння: нативні дописи без посилання (статей на сайті немає) – {len(base)} доп., "
                    f"медіана охопл. {fmt(median(base))}; у коефіцієнт не входять")
     if ranked:
         ranked.sort(reverse=True)
