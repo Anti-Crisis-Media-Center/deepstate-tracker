@@ -18,7 +18,7 @@ const RESET_SEC = 60;
 const PLATFORMS = [
   ["fb_yellow", "🟡 Жовта FB"], ["fb_white", "⚪ Біла FB"], ["instagram", "📸 Instagram"],
   ["threads", "🧵 Threads"], ["tiktok", "🎵 TikTok"], ["youtube", "▶️ YouTube"],
-  ["telegram", "✈️ Telegram"], ["site", "🌐 Сайт"], ["all", "🗂 Усе"],
+  ["telegram", "✈️ Telegram"], ["site", "🌐 Сайт"], ["prime", "⏰ Коли публікувати"], ["all", "🗂 Усе"],
 ];
 // 9.12.2026 (Юля): «Сайт» – вкладене меню, щоб кожен брав своє і звіт був коротший
 const SITE = [
@@ -36,7 +36,7 @@ export function mainKb() {
 export function platKb() {
   const rows = [];
   for (let i = 0; i < PLATFORMS.length; i += 2) {
-    rows.push(PLATFORMS.slice(i, i + 2).map(([k, n]) => btn(n, k === "site" ? "m:site" : `m:per:${k}`)));
+    rows.push(PLATFORMS.slice(i, i + 2).map(([k, n]) => btn(n, k === "site" ? "m:site" : k === "prime" ? "rep:prime:90" : `m:per:${k}`)));
   }
   rows.push([btn("← Назад", "m:main")]);
   return { inline_keyboard: rows };

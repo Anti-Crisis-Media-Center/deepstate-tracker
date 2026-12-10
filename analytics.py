@@ -645,7 +645,7 @@ def _gain_lines(d: dict) -> list[str]:
 PLATFORM_NAMES = {"telegram": "Telegram", "fb_yellow": "Жовта FB", "fb_white": "Біла FB", "instagram": "Instagram",
                   "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "site": "Сайт acmc.ua",
                   "site_traffic": "Сайт acmc.ua – відвідування і джерела", "site_content": "Сайт acmc.ua – що заходить",
-                  "site_audience": "Сайт acmc.ua – аудиторія"}
+                  "site_audience": "Сайт acmc.ua – аудиторія", "prime": "Коли публікувати"}
 ONLY = os.getenv("ANALYTICS_ONLY", "").strip().lower()
 if ONLY not in PLATFORM_NAMES:
     ONLY = "all"
@@ -680,6 +680,7 @@ def _platform_blocks() -> list[tuple[str, callable]]:
         blocks.append(("site_traffic", lambda: ga4.site_section(DAYS, fmt, delta, log, part="traffic")))
         blocks.append(("site_content", lambda: ga4.site_section(DAYS, fmt, delta, log, part="content")))
         blocks.append(("site_audience", lambda: ga4.audience_section(DAYS, fmt, log)))
+    blocks.append(("prime", lambda: __import__("prime").lines(sys.modules[__name__], fmt, log)))
     return blocks
 
 
@@ -689,6 +690,11 @@ def _footer() -> str:
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
     word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри"}.get(ONLY, "Охоплення")
+    if ONLY == "prime":
+        return ("ℹ️ <i>За останні 90 днів. Соцмережі – дописи редакції без DeepState, Меморіалу, листівок і зведень "
+                "(вони виходять за розкладом); година публікації за Києвом, у кожному проміжку – медіана охоплення чи "
+                "переглядів, проміжок показуємо від 3 дописів. Сайт – коли люди читають («зацікавлені» відвідування). "
+                "Це підказка, а не закон: у різний час виходять різні теми.</i>")
     parts = [] if ONLY.startswith("site") else [f"{word} — за {per}, {cmp_}".rstrip(".") + "."]
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
@@ -739,12 +745,16 @@ def build() -> str:
     # 9.12.2026 (Юля): у звітах сайту – один заголовок з тим самим значком, що на кнопці підменю
     site_head = {"site": "🗂 <b>Сайт acmc.ua – повний звіт", "site_traffic": "🚪 <b>Сайт acmc.ua – відвідування і джерела",
                  "site_content": "💛 <b>Сайт acmc.ua – що заходить", "site_audience": "👥 <b>Сайт acmc.ua – аудиторія"}
+    if ONLY == "prime":   # 10.12.2026: праймтайм – завжди за 90 днів
+        e2 = NOW.astimezone(kyiv)
+        label = f"{e2 - timedelta(days=90):%d.%m}–{e2:%d.%m}"
+        site_head["prime"] = "⏰ <b>Коли публікувати"
     head = (f"📊 <b>Аналітика АКМЦ: {label}</b>" if ONLY == "all"
             else f"{site_head[ONLY]}: {label}</b>" if ONLY in site_head
             else f"📊 <b>{PLATFORM_NAMES[ONLY]}: {label}</b>")
     chunks = []
     for key, make in _platform_blocks():
-        if ONLY == key or (ONLY == "all" and not key.startswith("site_")):
+        if ONLY == key or (ONLY == "all" and not key.startswith("site_") and key != "prime"):
             chunks.append("\n".join(make()).strip())
     if not chunks:   # напр. TikTok без доступу
         chunks = [f"<b>{PLATFORM_NAMES[ONLY]}</b>: для цього майданчика в бота зараз немає даних"]
