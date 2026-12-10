@@ -13,6 +13,10 @@ on:
         description: "Перевірити Search Console (Discover, Google News, пошук)"
         type: boolean
         default: true
+      ai:
+        description: "Перевірити ШІ-асистентів (robots.txt, захист, переходи з ChatGPT/Claude…)"
+        type: boolean
+        default: false
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -33,3 +37,8 @@ jobs:
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
           DAYS: ${{ inputs.days }}
         run: python gsc.py
+      - if: ${{ inputs.ai }}
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          DAYS: ${{ inputs.days }}
+        run: python ai_probe.py
