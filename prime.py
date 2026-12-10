@@ -1,13 +1,22 @@
-"""⏰ Коли публікувати (10.12.2026, запит Юлі): праймтайм по соцмережах і на сайті за останні 90 днів.
+"""⏰ Коли публікувати (10.12.2026, запит Юлі): праймтайм по соцмережах і на сайті за останні 90 днів
++ «📈 До і після нового розкладу» (старт – PRIME_START, типово 11.12.2026).
 
 Соцмережі: дописи редакції (без DeepState, Меморіалу, листівок і зведень – вони виходять за розкладом),
 згруповані за годиною публікації (київський час); у кожному проміжку – медіана охоплення / переглядів.
-Проміжок показуємо від MIN_POSTS дописів. Сайт – коли читають: «зацікавлені» відвідування за годинами й днями.
-Важливо: це кореляція – у різний час виходять різні теми, тож час – підказка, а не закон.
+Проміжок показуємо від MIN_POSTS дописів; години з меншою кількістю – у рядку «Немає даних».
+TikTok – відео старші за 3 доби, YouTube – за 7 днів (перегляди ще ростуть).
+Сайт – коли читають: «зацікавлені» відвідування за годинами й днями.
+
+До/після: рекомендовані години – два найкращі проміжки за 90 днів ДО старту (заморожені, щоб мірило не
+«пливло»). «До» – 4 тижні перед стартом, «після» – від старту. Порівнюємо медіану охоплення, охоплення на
+1 000 підписників (з data/followers.csv на дату допису – щоб ріст аудиторії не видавався за ефект часу),
+залученість (реакції + коментарі + поширення на 100 охоплених) і частку дописів у рекомендований час.
+Контроль: «після» в рекомендований час проти «після» в інший час.
 Сирих відповідей API не друкуємо (у paging – ключ доступу, журнали репозиторію публічні).
 """
+import csv
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from zoneinfo import ZoneInfo
 
@@ -18,6 +27,7 @@ DAYS = 90
 MIN_POSTS = 3
 SLOTS = [(6, 9), (9, 11), (11, 13), (13, 15), (15, 17), (17, 19), (19, 21), (21, 24)]
 WD = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
+START = datetime.combine(date.fromisoformat(os.getenv("PRIME_START", "2026-12-11")), datetime.min.time(), K)
 
 
 def _pages(A, url, **kw):
@@ -25,7 +35,7 @@ def _pages(A, url, **kw):
     while True:
         out += js.get("data", []) if isinstance(js, dict) else []
         nxt = ((js or {}).get("paging") or {}).get("next")
-        if not nxt or len(out) > 1500:
+        if not nxt or len(out) > 2000:
             return out
         try:
             js = requests.get(nxt, timeout=60).json()
@@ -41,24 +51,31 @@ def _ins(obj, name):
     return None
 
 
+def _cnt(obj, field):
+    return int(((obj.get(field) or {}).get("summary") or {}).get("total_count") or 0)
+
+
 def _rub(A, text):
     p = {"text": text or "", "id": "", "url": ""}
     return any(t(p) for _, t in A.RUBRICS)
 
 
+def _slot_stats(rows):
+    st = []
+    for a, b in SLOTS:
+        vv = [r[1] for r in rows if a <= r[0].hour < b]
+        if len(vv) >= MIN_POSTS:
+            st.append((median(vv), a, b, len(vv)))
+    return sorted(st, reverse=True)
+
+
 def _summary(rows, unit, fmt):
-    """rows: [(datetime_kyiv, value)] → рядки звіту."""
-    rows = [(t, v) for t, v in rows if v is not None]
+    """rows: [(datetime_kyiv, value, eng)] за останні 90 днів → рядки звіту."""
     if len(rows) < 8:
         return [f"замало дописів за {DAYS} днів ({len(rows)}) – висновків не робимо"]
-    stats = []
-    for a, b in SLOTS:
-        vv = [v for t, v in rows if a <= t.hour < b]
-        if len(vv) >= MIN_POSTS:
-            stats.append((median(vv), a, b, len(vv)))
+    stats = _slot_stats(rows)
     if not stats:
         return ["дописи надто розкидані в часі – висновків не робимо"]
-    stats.sort(reverse=True)
     best = stats[0]
     out = [f"• Найкраще: <b>{best[1]:02d}:00–{best[2]:02d}:00</b> – медіана {fmt(best[0])} {unit} ({best[3]} доп.)"]
     if len(stats) > 1:
@@ -70,7 +87,7 @@ def _summary(rows, unit, fmt):
     # 10.12.2026 (Юля): видно, які години бот не перевіряв – щоб «найкраще» не читали як «найкраще з усіх»
     gaps, cur = [], None
     for a, b in SLOTS:
-        if sum(1 for t, _ in rows if a <= t.hour < b) < MIN_POSTS:
+        if sum(1 for r in rows if a <= r[0].hour < b) < MIN_POSTS:
             cur = [cur[0], b] if cur else [a, b]
         else:
             if cur:
@@ -83,7 +100,7 @@ def _summary(rows, unit, fmt):
                    + " – ці години не порівнювались")
     days = []
     for i, n in enumerate(WD):
-        vv = [v for t, v in rows if t.weekday() == i]
+        vv = [r[1] for r in rows if r[0].weekday() == i]
         if len(vv) >= MIN_POSTS:
             days.append((median(vv), n))
     if len(days) >= 3:
@@ -92,44 +109,53 @@ def _summary(rows, unit, fmt):
     return out
 
 
+# ---------- збір: (час за Києвом, охоплення/перегляди, взаємодії) ----------
 def _fb(A, page_id, ptok, since):
     rows = []
     for p in _pages(A, f"{A.G}/{page_id}/posts", access_token=ptok, limit=100, since=int(since.timestamp()),
-                    fields="id,message,created_time,insights.metric(post_total_media_view_unique)"):
+                    fields="id,message,created_time,shares,reactions.summary(true).limit(0),"
+                           "comments.summary(true).limit(0),insights.metric(post_total_media_view_unique)"):
         if _rub(A, p.get("message")):
             continue
+        r = _ins(p, "post_total_media_view_unique")
+        if r is None:
+            continue
         t = datetime.fromisoformat(p["created_time"].replace("+0000", "+00:00")).astimezone(K)
-        rows.append((t, _ins(p, "post_total_media_view_unique")))
+        e = _cnt(p, "reactions") + _cnt(p, "comments") + int((p.get("shares") or {}).get("count") or 0)
+        rows.append((t, r, e))
     return rows
 
 
-def lines(A, fmt, log=print) -> list[str]:
-    since = datetime.now(timezone.utc) - timedelta(days=DAYS)
-    blocks: list[tuple[str, list[str]]] = []
+def collect(A, since, log=print) -> list[tuple[str, str, str, list]]:
+    """[(ключ для followers.csv, назва, одиниця, рядки)]"""
+    out = []
     tok = os.getenv("FACEBOOK_PAGE_TOKEN", "").strip()
     ig = None
     if tok:
-        for pid, name in ((A.YELLOW_PAGE_ID, "🟡 Жовта FB"), (A.PAGE_ID, "⚪ Біла FB")):
+        for pid, key, name in ((A.YELLOW_PAGE_ID, "fb_yellow", "🟡 Жовта FB"), (A.PAGE_ID, "fb_white", "⚪ Біла FB")):
             try:
                 pg = A.get(f"{A.G}/{pid}", fields="access_token,instagram_business_account{id}", access_token=tok)
                 ptok = pg.get("access_token", tok)
                 if pid == A.PAGE_ID:
                     ig = ((pg.get("instagram_business_account") or {}).get("id"), ptok)
-                blocks.append((name, _summary(_fb(A, pid, ptok, since), "охопл.", fmt)))
+                out.append((key, name, "охопл.", _fb(A, pid, ptok, since)))
             except Exception as e:  # noqa: BLE001
                 log(f"Праймтайм {name}: помилка {type(e).__name__}")
     if ig and ig[0]:
         try:
             rows = []
             for m in _pages(A, f"{A.G}/{ig[0]}/media", access_token=ig[1], limit=100,
-                            fields="id,caption,timestamp,media_product_type,insights.metric(reach)"):
+                            fields="id,caption,timestamp,media_product_type,like_count,comments_count,"
+                                   "insights.metric(reach)"):
                 t = datetime.fromisoformat(m["timestamp"].replace("+0000", "+00:00"))
                 if t < since:
                     break
                 if m.get("media_product_type") == "STORY" or _rub(A, m.get("caption")):
                     continue
-                rows.append((t.astimezone(K), _ins(m, "reach")))
-            blocks.append(("📸 Instagram", _summary(rows, "охопл.", fmt)))
+                r = _ins(m, "reach")
+                if r is not None:
+                    rows.append((t.astimezone(K), r, (m.get("like_count") or 0) + (m.get("comments_count") or 0)))
+            out.append(("instagram", "📸 Instagram", "охопл.", rows))
         except Exception as e:  # noqa: BLE001
             log(f"Праймтайм Instagram: помилка {type(e).__name__}")
     try:
@@ -142,26 +168,28 @@ def lines(A, fmt, log=print) -> list[str]:
                             since=int(since.timestamp()), fields="id,text,timestamp"):
                 if _rub(A, p.get("text")):
                     continue
-                ins = A.get(f"{threads_api.GRAPH}/{p['id']}/insights", metric="views", access_token=ttok)
-                v = ((ins.get("data") or [{}])[0].get("values") or [{}])[0].get("value")
-                rows.append((datetime.fromisoformat(p["timestamp"].replace("+0000", "+00:00")).astimezone(K), v))
-            blocks.append(("🧵 Threads", _summary(rows, "перегл.", fmt)))
+                ins = A.get(f"{threads_api.GRAPH}/{p['id']}/insights", metric="views,likes,replies,reposts",
+                            access_token=ttok)
+                v = {m["name"]: (m.get("values") or [{}])[0].get("value", 0) for m in ins.get("data", [])}
+                if v.get("views") is None:
+                    continue
+                rows.append((datetime.fromisoformat(p["timestamp"].replace("+0000", "+00:00")).astimezone(K),
+                             v["views"], (v.get("likes") or 0) + (v.get("replies") or 0) + (v.get("reposts") or 0)))
+            out.append(("threads", "🧵 Threads", "перегл.", rows))
     except Exception as e:  # noqa: BLE001
         log(f"Праймтайм Threads: помилка {type(e).__name__}")
-    # TikTok (10.12.2026): перегляди відео за часом публікації; відео молодші за 3 доби не беремо – ще набирають
-    try:
+    try:   # TikTok: відео молодші за 3 доби не беремо – ще набирають
         import tiktok_api
         d = tiktok_api.stats(since, log)
         if d:
             young = datetime.now(timezone.utc) - timedelta(days=3)
-            rows = [(datetime.fromtimestamp(p["created"], timezone.utc).astimezone(K), p.get("reach"))
+            rows = [(datetime.fromtimestamp(p["created"], timezone.utc).astimezone(K), p.get("reach") or 0, p.get("eng") or 0)
                     for p in d["posts"] if p.get("created") and not _rub(A, p.get("text"))
                     and datetime.fromtimestamp(p["created"], timezone.utc) < young]
-            blocks.append(("🎵 TikTok", _summary(rows, "перегл.", fmt)))
+            out.append(("tiktok", "🎵 TikTok", "перегл.", rows))
     except Exception as e:  # noqa: BLE001
         log(f"Праймтайм TikTok: помилка {type(e).__name__}")
-    # YouTube (10.12.2026): кожен канал окремо; відео молодші за 7 днів не беремо – перегляди ще ростуть
-    if os.getenv("YOUTUBE_API_KEY", "").strip():
+    if os.getenv("YOUTUBE_API_KEY", "").strip():   # YouTube: відео молодші за 7 днів не беремо
         try:
             import youtube_api as Y
             young = datetime.now(timezone.utc) - timedelta(days=7)
@@ -174,10 +202,81 @@ def lines(A, fmt, log=print) -> list[str]:
                 for v in Y._videos(Y._playlist_ids(up)):
                     t = datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
                     if since <= t < young and not _rub(A, v["snippet"].get("title")):
-                        rows.append((t.astimezone(K), Y._views(v)))
-                blocks.append((f"▶️ YouTube «{ch['snippet']['title']}»", _summary(rows, "перегл.", fmt)))
+                        s = v.get("statistics", {})
+                        rows.append((t.astimezone(K), Y._views(v), int(s.get("likeCount") or 0) + int(s.get("commentCount") or 0)))
+                out.append((f"youtube:{ch['id']}", f"▶️ YouTube «{ch['snippet']['title']}»", "перегл.", rows))
         except Exception as e:  # noqa: BLE001
             log(f"Праймтайм YouTube: помилка {type(e).__name__}")
+    return out
+
+
+# ---------- до / після ----------
+def _followers(key):
+    try:
+        rows = [(r[0], int(r[2])) for r in list(csv.reader(open("data/followers.csv")))[1:]
+                if len(r) > 2 and r[1] == key and r[2].lstrip("-").isdigit()]
+    except OSError:
+        return lambda d: None
+    rows.sort()
+
+    def at(d: str):
+        before = [c for x, c in rows if x <= d]
+        return before[-1] if before else (rows[0][1] if rows else None)
+    return at
+
+
+def _stat(rows, fol, fmt):
+    if not rows:
+        return "немає дописів"
+    m = median(r[1] for r in rows)
+    reach = sum(r[1] for r in rows)
+    eng = sum(r[2] for r in rows) / reach * 100 if reach else 0
+    per = [r[1] / f * 1000 for r in rows if (f := fol(r[0].strftime("%Y-%m-%d")))]
+    s = f"медіана {fmt(m)}"
+    if per:
+        s += f", на 1 000 підписн. {median(per):.0f}"
+    return s + f", залуч. {eng:.1f}%".replace(".", ",") + f" · {len(rows)} доп."
+
+
+def before_after(data, fmt) -> list[str]:
+    now = datetime.now(K)
+    d0 = START.strftime("%d.%m")
+    if now < START + timedelta(days=7):
+        return [f"Старт нового розкладу – {d0}. Порівняння з'явиться з {START + timedelta(days=7):%d.%m} "
+                "(потрібен хоча б тиждень дописів), надійне – після 4 тижнів."]
+    out = []
+    for key, name, unit, rows in data:
+        base = [r for r in rows if START - timedelta(days=DAYS) <= r[0] < START]
+        st = _slot_stats(base)[:2]
+        if len(st) < 1:
+            continue
+        rec = [(a, b) for _, a, b, _ in st]
+        in_rec = lambda r: any(a <= r[0].hour < b for a, b in rec)  # noqa: E731
+        before = [r for r in base if r[0] >= START - timedelta(days=28)]
+        after = [r for r in rows if r[0] >= START]
+        fol = _followers(key)
+        hrs = ", ".join(f"{a:02d}–{b:02d}" for a, b in rec)
+        out += ["", f"<b>{name}</b> (рекомендовано: {hrs}):",
+                f"• До (4 тижні): {_stat(before, fol, fmt)}",
+                f"• Після: {_stat(after, fol, fmt)}"]
+        if after:
+            k = sum(1 for r in after if in_rec(r))
+            out.append(f"• У рекомендований час: {k} з {len(after)} ({round(k / len(after) * 100)}%)")
+            a1, a2 = [r for r in after if in_rec(r)], [r for r in after if not in_rec(r)]
+            if len(a1) >= MIN_POSTS and len(a2) >= MIN_POSTS:
+                out.append(f"• Після, у рекоменд. час – медіана {fmt(median(r[1] for r in a1))}; "
+                           f"в інший час – {fmt(median(r[1] for r in a2))} (контроль)")
+    return out[1:] if out and out[0] == "" else out
+
+
+def lines(A, fmt, log=print) -> list[str]:
+    now = datetime.now(timezone.utc)
+    since90 = now - timedelta(days=DAYS)
+    since = min(since90, START.astimezone(timezone.utc) - timedelta(days=DAYS))
+    data = collect(A, since, log)
+    blocks: list[tuple[str, list[str]]] = []
+    for key, name, unit, rows in data:
+        blocks.append((name, _summary([r for r in rows if r[0] >= since90], unit, fmt)))
     if os.getenv("GOOGLE_SA_JSON", "").strip():
         try:
             import ga4
@@ -201,6 +300,7 @@ def lines(A, fmt, log=print) -> list[str]:
             blocks.append(("🌐 Сайт – коли читають", out))
         except Exception as e:  # noqa: BLE001
             log(f"Праймтайм сайт: помилка {type(e).__name__}")
+    blocks.append((f"📈 До і після нового розкладу (з {START:%d.%m})", before_after(data, fmt)))
     res: list[str] = []
     for i, (name, ls) in enumerate(blocks, 1):
         res += ["", f"<b>{i}. {name}:</b>"] + ls
@@ -210,5 +310,8 @@ def lines(A, fmt, log=print) -> list[str]:
 
 
 if __name__ == "__main__":
+    import sys
     import analytics as A
+    if len(sys.argv) > 1:   # перевірка до/після на минулій даті: python prime.py 2026-11-15
+        START = datetime.combine(date.fromisoformat(sys.argv[1]), datetime.min.time(), K)
     print("\n".join(lines(A, A.fmt)))
