@@ -72,7 +72,8 @@ def stats(since: datetime, log=print) -> dict | None:
             if datetime.fromtimestamp(v["create_time"], timezone.utc) < since:
                 more = False
                 break
-            out["posts"].append({"text": v.get("title") or v.get("video_description", ""), "url": v.get("share_url"),
+            out["posts"].append({"created": v.get("create_time"),   # 10.12.2026: для «⏰ Коли публікувати»
+                                 "text": v.get("title") or v.get("video_description", ""), "url": v.get("share_url"),
                                  "reach": v.get("view_count"),
                                  "eng": (v.get("like_count") or 0) + (v.get("comment_count") or 0) + (v.get("share_count") or 0)})
         else:

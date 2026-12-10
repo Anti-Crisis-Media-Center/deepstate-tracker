@@ -50,7 +50,7 @@ def _summary(rows, unit, fmt):
     """rows: [(datetime_kyiv, value)] → рядки звіту."""
     rows = [(t, v) for t, v in rows if v is not None]
     if len(rows) < 8:
-        return [f"замало дописів редакції за {DAYS} днів ({len(rows)}) – висновків не робимо"]
+        return [f"замало дописів за {DAYS} днів ({len(rows)}) – висновків не робимо"]
     stats = []
     for a, b in SLOTS:
         vv = [v for t, v in rows if a <= t.hour < b]
@@ -148,6 +148,36 @@ def lines(A, fmt, log=print) -> list[str]:
             blocks.append(("🧵 Threads", _summary(rows, "перегл.", fmt)))
     except Exception as e:  # noqa: BLE001
         log(f"Праймтайм Threads: помилка {type(e).__name__}")
+    # TikTok (10.12.2026): перегляди відео за часом публікації; відео молодші за 3 доби не беремо – ще набирають
+    try:
+        import tiktok_api
+        d = tiktok_api.stats(since, log)
+        if d:
+            young = datetime.now(timezone.utc) - timedelta(days=3)
+            rows = [(datetime.fromtimestamp(p["created"], timezone.utc).astimezone(K), p.get("reach"))
+                    for p in d["posts"] if p.get("created") and not _rub(A, p.get("text"))
+                    and datetime.fromtimestamp(p["created"], timezone.utc) < young]
+            blocks.append(("🎵 TikTok", _summary(rows, "перегл.", fmt)))
+    except Exception as e:  # noqa: BLE001
+        log(f"Праймтайм TikTok: помилка {type(e).__name__}")
+    # YouTube (10.12.2026): кожен канал окремо; відео молодші за 7 днів не беремо – перегляди ще ростуть
+    if os.getenv("YOUTUBE_API_KEY", "").strip():
+        try:
+            import youtube_api as Y
+            young = datetime.now(timezone.utc) - timedelta(days=7)
+            for ref in [r.strip() for r in os.getenv("YOUTUBE_CHANNELS", "").split(",") if r.strip()]:
+                ch = Y._channel(ref, log)
+                up = ((ch or {}).get("contentDetails") or {}).get("relatedPlaylists", {}).get("uploads")
+                if not up:
+                    continue
+                rows = []
+                for v in Y._videos(Y._playlist_ids(up)):
+                    t = datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
+                    if since <= t < young and not _rub(A, v["snippet"].get("title")):
+                        rows.append((t.astimezone(K), Y._views(v)))
+                blocks.append((f"▶️ YouTube «{ch['snippet']['title']}»", _summary(rows, "перегл.", fmt)))
+        except Exception as e:  # noqa: BLE001
+            log(f"Праймтайм YouTube: помилка {type(e).__name__}")
     if os.getenv("GOOGLE_SA_JSON", "").strip():
         try:
             import ga4
