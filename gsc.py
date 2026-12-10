@@ -71,7 +71,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
         out: list[str] = []
         for typ, name, dim, n_top, intro in (
                 ("discover", "🔥 Discover («Рекомендації» – стрічка Google на телефоні)", "page", 5, "Що підхопив:"),
-                ("web", "🔎 Пошук Google", "query", 5, "За якими запитами знайшли наш сайт:"),
+                ("web", "🔎 Пошук Google", "query", 5, "🎯 За якими запитами знайшли наш сайт:"),
                 ("googleNews", "📰 Google News", "page", 3, "Найбільше:")):
             c = _total(query(tok, site, *cur, typ))
             p = _total(query(tok, site, *prev, typ))
@@ -92,7 +92,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
                         and r.get("clicks", 0) / max(r.get("impressions", 1), 1) < 0.03]
                 miss.sort(key=lambda r: -r["impressions"])
                 if miss:
-                    out += ["", f"🎯 Де нас бачать, але не клікають ({o_start:%d.%m}–{end:%d.%m}; запит, де Google "
+                    out += ["", f"📉 Де нас бачать, але не клікають ({o_start:%d.%m}–{end:%d.%m}; запит, де Google "
                                 "показав наш сайт, але ми не нагорі – люди клікнули на інших):"]
                     for i, r in enumerate(miss[:5], 1):
                         out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – покази {fmt(int(r['impressions']))}, "
