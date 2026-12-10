@@ -171,7 +171,10 @@ def ai_block(rng: list, tok: str, fmt, title_of, limit: int = 5) -> list[str]:
 
 
 def _clean_title(title: str) -> str:
-    return " ".join(title.replace(" - Антикризовий медіа-центр", "").replace(" – Антикризовий медіа-центр", "").split())
+    t = title.replace(" - Антикризовий медіа-центр", "").replace(" – Антикризовий медіа-центр", "").replace(" ➜ АКМЦ", "")
+    if t.startswith("Антикризовий медіа-центр") and len(t) > 25:   # 11.12.2026: «Антикризовий медіа-центрПлацдарм…»
+        t = t[len("Антикризовий медіа-центр"):]
+    return " ".join(t.split())
 
 
 def site_section(days: int, fmt, delta, log=print, part: str = "full", show_title: bool = True) -> list[str]:
