@@ -67,6 +67,20 @@ def _summary(rows, unit, fmt):
     if len(stats) > 2:
         w = stats[-1]
         out.append(f"• Найслабше: {w[1]:02d}:00–{w[2]:02d}:00 – {fmt(w[0])} {unit} ({w[3]} доп.)")
+    # 10.12.2026 (Юля): видно, які години бот не перевіряв – щоб «найкраще» не читали як «найкраще з усіх»
+    gaps, cur = [], None
+    for a, b in SLOTS:
+        if sum(1 for t, _ in rows if a <= t.hour < b) < MIN_POSTS:
+            cur = [cur[0], b] if cur else [a, b]
+        else:
+            if cur:
+                gaps.append(cur)
+            cur = None
+    if cur:
+        gaps.append(cur)
+    if gaps:
+        out.append("• Немає даних (менше 3 доп.): " + ", ".join(f"{a:02d}:00–{b:02d}:00" for a, b in gaps)
+                   + " – ці години не порівнювались")
     days = []
     for i, n in enumerate(WD):
         vv = [v for t, v in rows if t.weekday() == i]
