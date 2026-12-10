@@ -234,8 +234,8 @@ def _stat(rows, fol, fmt):
     per = [r[1] / f * 1000 for r in rows if (f := fol(r[0].strftime("%Y-%m-%d")))]
     s = f"медіана {fmt(m)}"
     if per:
-        s += f", на 1 000 підписн. {median(per):.0f}"
-    return s + f", залуч. {eng:.1f}%".replace(".", ",") + f" · {len(rows)} доп."
+        s += f", на 1 000 підписн. {fmt(round(median(per)))}"
+    return s + ", залуч. " + f"{eng:.1f}".replace(".", ",") + f"% · {len(rows)} доп."
 
 
 def before_after(data, fmt) -> list[str]:
