@@ -71,7 +71,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
         out: list[str] = []
         for typ, name, dim, n_top, intro in (
                 ("discover", "🔥 Discover («Рекомендації» – стрічка Google на телефоні)", "page", 5, "Що підхопив:"),
-                ("web", "🔎 Пошук Google", "query", 5, "Що шукали:"),
+                ("web", "🔎 Пошук Google", "query", 5, "За якими запитами знайшли наш сайт:"),
                 ("googleNews", "📰 Google News", "page", 3, "Найбільше:")):
             c = _total(query(tok, site, *cur, typ))
             p = _total(query(tok, site, *prev, typ))
