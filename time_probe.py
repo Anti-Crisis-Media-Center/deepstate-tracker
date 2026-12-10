@@ -53,7 +53,8 @@ for m in pages(f"{A.G}/{ig}/media", fields="id,caption,timestamp,media_type,medi
     rows.append((t, A._metric(A.get(f"{A.G}/{m['id']}/insights", metric="reach", access_token=ptok))))
 report("Instagram (охоплення)", rows)
 on = A.get(f"{A.G}/{ig}/insights", metric="online_followers", period="lifetime", access_token=ptok)
-print("\nIG online_followers (сирі дані):", str(on)[:1500])
+# 10.12.2026: сирі відповіді Graph API НЕ друкуємо – у полі paging є ключ доступу, а журнали репозиторію публічні
+print("\nIG online_followers: значень", len((on.get("data") or [{}])[0].get("values") or []))
 # Threads
 ttok = threads_api._token()
 me = A.get(f"{threads_api.GRAPH}/me", fields="id", access_token=ttok)
