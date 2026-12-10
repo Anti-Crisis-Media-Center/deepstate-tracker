@@ -27,6 +27,8 @@
 
 ## Що робити, якщо…
 
+- **«⚠️ GitHub тимчасово не працює»** (з 10.12.2026) – збій на боці GitHub, не в нас; бот уже спробував тричі. Зачекати пів години й замовити знову. Трапляється кілька разів на рік, зазвичай до години-двох (так було 10.12.2026 близько 19:00).
+
 - **Зникла кнопка «📊 Замовити звіт»** – написати `/start` у гілці «Аналітика» (бот опублікує й закріпить меню заново, за 1–2 хв). Або GitHub → Actions → «Кнопки аналітики – Cloudflare» → Run workflow (галочка «Опублікувати й закріпити меню заново»).
 - **Меню гортається, але звіт не приходить** (немає навіть «⏳ Готую…») – найімовірніше, не працює ключ `GH_DISPATCH_TOKEN`: бот напише «⚠️ Не вдалося замовити звіт». Створити новий ключ (github.com → фото → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token: Resource owner – Anti-Crisis-Media-Center, Only select repositories – deepstate-tracker, Permissions → Actions: Read and write), замінити секрет `GH_DISPATCH_TOKEN` і запустити «Кнопки аналітики – Cloudflare».
 - **Кнопки зовсім не реагують** (годинник на кнопці крутиться) – GitHub → Actions → «Кнопки аналітики – Cloudflare» → Run workflow: задача заново встановить «прийомну» й перемкне на неї бота. Не допомогло – Cloudflare (вхід через Google) → Workers & Pages → acmc-analytics → Logs, або написати Юлі.
