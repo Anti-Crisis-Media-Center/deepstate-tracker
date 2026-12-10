@@ -86,16 +86,29 @@ function b64(s) {
 }
 
 // Те саме, що робив Make: передати оновлення Telegram задачі на GitHub.
-async function dispatch(env, update) {
-  const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${env.GH_TOKEN}`, accept: "application/vnd.github+json",
-      "user-agent": "acmc-analytics-worker", "content-type": "application/json",
-    },
-    body: JSON.stringify({ ref: "main", inputs: { update: b64(JSON.stringify(update)) } }),
-  });
-  return r.status === 204;
+// 10.12.2026: GitHub інколи сам «падає» (500 на будь-який запуск) – пробуємо тричі, а в повідомленні
+// розрізняємо збій GitHub і нашу помилку. Повертає true (успіх), "down" (збій на боці GitHub) або false.
+async function dispatch(env, update, tries = 3) {
+  let status = 0;
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((res) => setTimeout(res, 4000));
+    try {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${env.GH_TOKEN}`, accept: "application/vnd.github+json",
+          "user-agent": "acmc-analytics-worker", "content-type": "application/json",
+        },
+        body: JSON.stringify({ ref: "main", inputs: { update: b64(JSON.stringify(update)) } }),
+      });
+      status = r.status;
+    } catch (e) {
+      status = 599;
+    }
+    if (status === 204 || status === 200) return true;
+    if (status < 500) return false;   // 401/403/404/422 – наша помилка (ключ, файл), повтор не допоможе
+  }
+  return "down";
 }
 
 async function setMenu(env, chat, mid, kb, open) {
@@ -107,9 +120,14 @@ async function setMenu(env, chat, mid, kb, open) {
 // Звіт: GitHub отримує «натискання» у звичному для ondemand.py вигляді (без id – відповідь уже дали тут).
 async function order(env, chat, plat, days, from) {
   const ok = await dispatch(env, { callback_query: { data: `rep:${plat}:${days}`, from, message: { chat: { id: chat } } } });
+  if (ok === "down") {
+    await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+      text: "⚠️ GitHub тимчасово не працює (збій на їхньому боці, не в нас). Спробуйте замовити звіт за пів години." });
+    return false;
+  }
   if (!ok) {
     await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
-      text: "⚠️ Не вдалося замовити звіт (GitHub не відповів). Спробуйте ще раз за хвилину; не вийде – напишіть Юлі." });
+      text: "⚠️ Не вдалося замовити звіт. Спробуйте ще раз за хвилину; не вийде – напишіть Юлі." });
   }
   return ok;
 }

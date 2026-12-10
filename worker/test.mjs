@@ -72,4 +72,13 @@ assert(calls.length === 1 && !kv.has("open"), "повернення через �
 kv.set("open", JSON.stringify({ chat: -100, mid: 7, ts: Date.now() })); calls.length = 0;
 await w.scheduled({}, env);
 assert(calls.length === 0, "не чіпати, поки гортають");
+// збій GitHub (500): три спроби, потім зрозуміле повідомлення
+const realFetch = globalThis.fetch; let ghN = 0; calls.length = 0;
+globalThis.fetch = async (url, o) => {
+  if (String(url).includes("api.github.com")) { ghN++; return { status: 500, json: async () => ({}) }; }
+  return realFetch(url, o);
+};
+await send({ callback_query: { id: "g1", data: "rep:site:7", from, message: msg } });
+assert(ghN === 3 && JSON.stringify(calls).includes("GitHub тимчасово не працює"), "збій GitHub – 3 спроби і пояснення");
+globalThis.fetch = realFetch;
 console.log("OK: усі перевірки пройдено");

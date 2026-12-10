@@ -4,6 +4,9 @@ name: Кнопки аналітики – Cloudflare
 # Запуск: Actions → «Кнопки аналітики – Cloudflare» → Run workflow. Повторний запуск нічого не ламає.
 # Потрібні секрети: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GH_DISPATCH_TOKEN (+ вже наявні ANALYTICS_*).
 on:
+  push:          # 10.12.2026: зміни в worker/ встановлюються самі (меню не перепубліковується)
+    branches: [main]
+    paths: ["worker/**"]
   workflow_dispatch:
     inputs:
       menu:
