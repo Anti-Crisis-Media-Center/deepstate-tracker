@@ -123,13 +123,15 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
             continue
         s = stats[k]
         line = (f"• {label} – {s['n']} доп., медіана охопл. {fmt(s['reach'])}, "
-                f"переходів на допис {str(s['visits']).replace('.', ',')}")
+                f"переходів на допис {s['visits']:.1f}, разом {fmt(s['sum_v'])}".replace(".", ","))
         if k in ok and best_v and best_r:
             r_share = s["reach"] / best_r
             v_share = s["visits"] / best_v
             coef = (r_share ** W_REACH) * (v_share ** W_SITE) if r_share and v_share else 0
             ranked.append((coef, label))
             line += f" → <b>коефіцієнт {coef:.2f}</b>".replace(".", ",")
+            if coef >= 0.995:
+                line += " (найкращий зараз)"
         else:
             line += f" (коефіцієнт – від {MIN_POSTS} дописів)"
         out.append(line)
@@ -142,10 +144,8 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
         out += ["", f"Зараз найкращий баланс: <b>{top[0]}</b>." if len(top) == 1
                 else "Зараз формати майже рівні: " + " і ".join(f"<b>{x}</b>" for x in top) + ".", ""]
     w = "охоплення і сайт – порівну" if W_REACH == 0.5 else f"охоплення {round(W_REACH * 100)}%, сайт {round(W_SITE * 100)}%"
-    out.append(f"ℹ️ <i>Коефіцієнт від 0 до 1: чи формат і охоплення сторінки береже, і на сайт приводить ({w}). "
-               "1 – найкращий серед форматів із посиланням за охопленням чи переходами. Переходи – лише на статтю з самого "
-               "допису, за UTM-міткою жовтої. Медіани, щоб один вибуховий допис не перекосив картину. Поки переходів "
-               "на допис 1–3, кілька дописів можуть змінити результат; підсумок тесту – 28.12.</i>")
+    out.append("ℹ️ <i>Коефіцієнт від 0 до 1 – чи формат береже охоплення і веде на сайт (порівну); 1 – найкращий "
+               "із форматів з посиланням. Рахуємо медіани: один вибуховий допис не перекосить картину. Підсумок – 28.12.</i>")
     return out
 
 
