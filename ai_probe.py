@@ -86,3 +86,51 @@ if __name__ == "__main__":
     firewall()
     if os.environ.get("GOOGLE_SA_JSON"):
         ga4(int(os.environ.get("DAYS", "90")))
+
+
+def quality(days=90):
+    """Чи це люди: залучені відвідування і час – окремо «чисті» chatgpt.com і з косими рисками."""
+    from ga4 import run_report, rows, _token
+    tok = _token()
+    end = date.today() - timedelta(days=1)
+    rng = [{"startDate": (end - timedelta(days=days - 1)).isoformat(), "endDate": end.isoformat()}]
+    r = rows(run_report({"dateRanges": rng, "dimensions": [{"name": "sessionSource"}],
+                         "metrics": [{"name": "sessions"}, {"name": "engagedSessions"}, {"name": "userEngagementDuration"},
+                                     {"name": "screenPageViews"}], "limit": 2000}, tok))
+    agg = {}
+    for s, n, e, d, pv in r:
+        sl = s.lower()
+        if not any(h in sl for h in AI_HINTS):
+            continue
+        k = "chatgpt.com з ////" if sl.startswith("chatgpt.com/") else sl
+        a = agg.setdefault(k, [0, 0, 0.0, 0])
+        a[0] += int(n); a[1] += int(e); a[2] += float(d); a[3] += int(pv)
+    print("\n=== Якість: відвідування / залучені / сек на відвід. / перегл. на відвід. ===")
+    for k, (n, e, d, pv) in sorted(agg.items(), key=lambda x: -x[1][0]):
+        print(f"{k:28} {n:>5} {e:>5} ({round(e / n * 100)}%)  {round(d / n)} с  {pv / n:.1f}")
+    print("\n=== По днях, останні 45 днів: чисті / з //// ===")
+    rng2 = [{"startDate": (end - timedelta(days=44)).isoformat(), "endDate": end.isoformat()}]
+    r = rows(run_report({"dateRanges": rng2, "dimensions": [{"name": "date"}, {"name": "sessionSource"}],
+                         "metrics": [{"name": "sessions"}], "limit": 5000}, tok))
+    by = {}
+    for dt, s, n in r:
+        sl = s.lower()
+        if any(h in sl for h in AI_HINTS):
+            i = 1 if sl.startswith("chatgpt.com/") else 0
+            by.setdefault(dt, [0, 0])[i] += int(n)
+    print(" ".join(f"{d[6:]}.{d[4:6]}:{a[0]}/{a[1]}" for d, a in sorted(by.items())))
+    print("\n=== Країни (чисті ШІ-джерела) ===")
+    r = rows(run_report({"dateRanges": rng, "dimensions": [{"name": "sessionSource"}, {"name": "country"}],
+                         "metrics": [{"name": "sessions"}], "limit": 5000}, tok))
+    cc = {}
+    for s, c, n in r:
+        sl = s.lower()
+        if any(h in sl for h in AI_HINTS):
+            k = ("////" if sl.startswith("chatgpt.com/") else "чисті") + " " + c
+            cc[k] = cc.get(k, 0) + int(n)
+    for k, n in sorted(cc.items(), key=lambda x: -x[1])[:16]:
+        print(k, n)
+
+
+if os.environ.get("AI_QUALITY"):
+    quality()

@@ -41,4 +41,5 @@ jobs:
         env:
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
           DAYS: ${{ inputs.days }}
+          AI_QUALITY: "1"
         run: python ai_probe.py
