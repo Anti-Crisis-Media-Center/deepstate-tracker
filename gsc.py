@@ -85,6 +85,18 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
                     n = int(r["clicks"])
                     out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – {fmt(n)}" if dim == "query"
                                else f"  {i}. {link(r['keys'][0], n)}")
+            if typ == "web":   # 10.12.2026 (Юля): запити, де нас показали, але клікнули на когось іншого
+                o_start = end - dt.timedelta(days=max(days, 28) - 1)
+                rows_ = query(tok, site, str(o_start), str(end), "web", ["query"], 1000)
+                miss = [r for r in rows_ if r.get("impressions", 0) >= 50 and 5 <= r.get("position", 0) <= 30
+                        and r.get("clicks", 0) / max(r.get("impressions", 1), 1) < 0.03]
+                miss.sort(key=lambda r: -r["impressions"])
+                if miss:
+                    out += ["", f"🎯 Де нас бачать, але не клікають ({o_start:%d.%m}–{end:%d.%m}; запит, де Google "
+                                "показав наш сайт, але ми не нагорі – люди клікнули на інших):"]
+                    for i, r in enumerate(miss[:5], 1):
+                        out.append(f"  {i}. «{_h.escape(r['keys'][0])}» – {fmt(int(r['impressions']))} показів, "
+                                   f"{fmt(int(r['clicks']))} переходів, позиція {round(r['position'])}")
             if typ == "discover":   # картина за 3 місяці – Discover приходить сплесками
                 q_end, q_start = end, end - dt.timedelta(days=89)
                 daily = query(tok, site, str(q_start), str(q_end), typ, ["date"], 100)
