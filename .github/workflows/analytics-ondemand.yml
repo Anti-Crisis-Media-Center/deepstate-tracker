@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q requests
-      - uses: actions/cache/restore@v4   # коли й який звіт надсилали востаннє — щоб не дублювати (12.11.2026)
+      - uses: actions/cache/restore@v5   # коли й який звіт надсилали востаннє — щоб не дублювати (12.11.2026)
         with:
           path: .analytics_last.json
           key: analytics-last-${{ github.run_id }}
@@ -74,7 +74,7 @@ jobs:
           PREP_IDS: ${{ steps.req.outputs.prep }}
         run: python ondemand.py   # короткі кнопки «Звіт на вимогу:» унизу гілки (варіант 1, 27.11.2026)
       - if: always() && hashFiles('.analytics_last.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .analytics_last.json
           key: analytics-last-${{ github.run_id }}

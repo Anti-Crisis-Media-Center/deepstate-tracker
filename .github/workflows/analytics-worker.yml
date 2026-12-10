@@ -22,7 +22,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "20"
       - name: Перевірка «прийомної»
@@ -74,7 +74,7 @@ jobs:
         if: inputs.menu
         with:
           python-version: "3.12"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         if: inputs.menu
         with:
           path: .analytics_last.json
@@ -89,7 +89,7 @@ jobs:
           SETUP: "1"
         run: pip install -q requests && python ondemand.py
       - if: inputs.menu && hashFiles('.analytics_last.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .analytics_last.json
           key: analytics-last-${{ github.run_id }}
