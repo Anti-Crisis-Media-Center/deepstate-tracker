@@ -127,8 +127,16 @@ def build(path: str, tok: str) -> str:
             if name.startswith("Напряму") and bot_n:
                 line += f", ⚠️ з них схожі на ботів ≈ {fmt(min(bot_n, n))}"
             sl.append(line)
-        for name, items in sorted(utm.items(), key=lambda x: -sum(x[1].values())):
-            sl.append(f"  ↳ {name}: " + ", ".join(f"{k} {fmt(n)}" for k, n in sorted(items.items(), key=lambda x: -x[1])))
+            # 11.12.2026 (Юля): мітки – одразу під своєю соцмережею; решта Facebook – «без наших міток»
+            fb_tagged = 0
+            for uname, items in sorted(utm.items(), key=lambda x: -sum(x[1].values())):
+                if (name == "Facebook") == (uname in MEDIUM_LABELS.values()) and name in ("Facebook", "Instagram", "Threads", "Telegram"):
+                    if name != "Facebook" and uname.lower() != name.lower():
+                        continue
+                    sl.append("  ↳ " + (f"{uname}: " if name == "Facebook" else "") + ", ".join(f"{k} {fmt(m)}" for k, m in sorted(items.items(), key=lambda x: -x[1])))
+                    fb_tagged += sum(items.values())
+            if name == "Facebook" and n - fb_tagged > 0:
+                sl.append(f"  ↳ без наших міток: {fmt(n - fb_tagged)} (поширення, групи, Messenger, чужі дописи)")
         sections.append(("Звідки прийшли", sl))
 
     # 3. як читали
