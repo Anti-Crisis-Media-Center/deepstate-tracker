@@ -18,14 +18,17 @@ const RESET_SEC = 60;
 const PLATFORMS = [
   ["fb_yellow", "🟡 Жовта FB"], ["fb_white", "⚪ Біла FB"], ["instagram", "📸 Instagram"],
   ["threads", "🧵 Threads"], ["tiktok", "🎵 TikTok"], ["youtube", "▶️ YouTube"],
-  ["telegram", "✈️ Telegram"], ["site", "🌐 Сайт"], ["prime", "⏰ Коли публікувати"], ["all", "🗂 Усе"],
+  ["telegram", "✈️ Telegram"], ["site", "🌐 Сайт"], ["prime", "⏰ Коли публікувати"],
 ];
+// 11.12.2026 (Юля): кнопку «🗂 Усе» прибрано з меню – ~10 повідомлень підряд забивали гілку.
+// Внутрішньо «all» лишається: /report N і старі кнопки в уже надісланих повідомленнях працюють.
+const NAME_ALL = [["all", "🗂 Усе"]];
 // 9.12.2026 (Юля): «Сайт» – вкладене меню, щоб кожен брав своє і звіт був коротший
 const SITE = [
   ["site_traffic", "🚪 Відвідування і джерела"], ["site_content", "💛 Що заходить (теми)"],
   ["site_audience", "👥 Аудиторія: хто й як читає"], ["site", "🗂 Повний звіт сайту"],
 ];
-const NAME = Object.fromEntries([...PLATFORMS, ...SITE]);
+const NAME = Object.fromEntries([...PLATFORMS, ...SITE, ...NAME_ALL]);
 
 const btn = (text, data) => ({ text, callback_data: data });
 
@@ -78,7 +81,7 @@ export function askText(who, plat) {
 export function platFromAsk(text) {
   const m = /звіт «(.+?)»\?/.exec(text || "");
   if (!m) return null;
-  const hit = [...PLATFORMS, ...SITE].find(([, n]) => n === m[1]);
+  const hit = [...PLATFORMS, ...SITE, ...NAME_ALL].find(([, n]) => n === m[1]);
   return hit ? hit[0] : null;
 }
 
