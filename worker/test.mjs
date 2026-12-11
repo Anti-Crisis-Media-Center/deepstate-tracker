@@ -20,7 +20,7 @@ const msg = { message_id: 7, chat: { id: -100 } };
 assert(await send({}, "bad") === 403, "секрет");
 calls.length = 0;
 await send({ callback_query: { id: "1", data: "m:plat", from, message: msg } });
-assert(calls.some(([u, b]) => u.endsWith("editMessageReplyMarkup") && b.reply_markup.inline_keyboard.length === 6), "список соцмереж");
+assert(calls.some(([u, b]) => u.endsWith("editMessageReplyMarkup") && b.reply_markup.inline_keyboard.length === 7), "список соцмереж");
 assert(kv.has("open"), "меню відкрите");
 calls.length = 0;
 await send({ callback_query: { id: "2", data: "m:per:fb_white", from, message: msg } });
@@ -72,6 +72,19 @@ assert(calls.length === 1 && !kv.has("open"), "повернення через �
 kv.set("open", JSON.stringify({ chat: -100, mid: 7, ts: Date.now() })); calls.length = 0;
 await w.scheduled({}, env);
 assert(calls.length === 0, "не чіпати, поки гортають");
+// 🔎 Аналіз статті: кнопка → підказка → посилання (без Reply) → GitHub отримує art:/шлях/
+calls.length = 0;
+await send({ callback_query: { id: "a1", data: "artask", from: { id: 77, first_name: "Таня" }, message: msg } });
+assert(calls.some(([u, b]) => u.endsWith("sendMessage") && b.text.includes("посилання на статтю")), "підказка статті");
+calls.length = 0;
+await send({ message: { message_id: 8, chat: { id: -100 }, from: { id: 77, first_name: "Таня" },
+  text: "https://acmc.ua/u-sinevo-mozhna/amp/?utm_source=x" } });
+const ghA = calls.find(([u]) => u.includes("api.github.com"));
+assert(ghA && JSON.parse(Buffer.from(ghA[1].inputs.update, "base64").toString()).callback_query.data === "art:/u-sinevo-mozhna/",
+  "посилання → art:/шлях/");
+calls.length = 0;
+await send({ message: { message_id: 9, chat: { id: -100 }, from: { id: 78 }, text: "дивіться https://acmc.ua/x/" } });
+assert(!calls.some(([u]) => u.includes("api.github.com")), "чуже посилання без підказки – ігноруємо");
 // збій GitHub (500): три спроби, потім зрозуміле повідомлення
 const realFetch = globalThis.fetch; let ghN = 0; calls.length = 0;
 globalThis.fetch = async (url, o) => {

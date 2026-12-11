@@ -38,8 +38,22 @@ export function platKb() {
   for (let i = 0; i < PLATFORMS.length; i += 2) {
     rows.push(PLATFORMS.slice(i, i + 2).map(([k, n]) => btn(n, k === "site" ? "m:site" : k === "prime" ? "rep:prime:90" : `m:per:${k}`)));
   }
+  rows.push([btn("🔎 Аналіз статті", "artask")]);   // 11.12.2026 (запит Тані): одна стаття за посиланням
   rows.push([btn("← Назад", "m:main")]);
   return { inline_keyboard: rows };
+}
+
+// 11.12.2026: «🔎 Аналіз статті» – посилання → шлях «/назва-статті/» (без /amp/, параметрів і домену)
+export const ART_ASK = "надішліть посилання на статтю acmc.ua";
+export function articlePath(text) {
+  const m = /(?:https?:\/\/)?(?:www\.)?acmc\.(?:ua|com\.ua)(\/[^\s?#]*)/i.exec(text || "");
+  if (!m) return null;
+  let p = m[1];
+  try { p = decodeURI(p); } catch (e) { /* лишаємо як є */ }
+  p = p.replace(/\/amp\/?$/, "/");
+  if (!p.endsWith("/")) p += "/";
+  if (p === "/" || !/^\/[\w\-\/.%\u0400-\u04FF]+\/$/.test(p) || p.length > 200) return null;
+  return p;
 }
 
 export function siteKb() {
@@ -119,7 +133,11 @@ async function setMenu(env, chat, mid, kb, open) {
 
 // Звіт: GitHub отримує «натискання» у звичному для ondemand.py вигляді (без id – відповідь уже дали тут).
 async function order(env, chat, plat, days, from) {
-  const ok = await dispatch(env, { callback_query: { data: `rep:${plat}:${days}`, from, message: { chat: { id: chat } } } });
+  return orderData(env, chat, `rep:${plat}:${days}`, from);
+}
+
+async function orderData(env, chat, data, from) {
+  const ok = await dispatch(env, { callback_query: { data, from, message: { chat: { id: chat } } } });
   if (ok === "down") {
     await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
       text: "⚠️ GitHub тимчасово не працює (збій на їхньому боці, не в нас). Спробуйте замовити звіт за пів години." });
@@ -160,6 +178,14 @@ async function onCallback(env, cq) {
     // 8.12.2026: у гілках Telegram відповідь часто йде не як Reply – запам'ятовуємо, хто й про що питав (10 хв)
     await env.MENU.put(`ask:${chat}:${cq.from?.id}`, JSON.stringify({ plat: m[1], mid: sent?.result?.message_id }),
       { expirationTtl: 600 });
+  } else if (data === "artask") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    await setMenu(env, chat, mid, mainKb(), false);
+    const sent = await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+      text: `🔎 ${who(cq.from)}, ${ART_ASK} у відповідь на це повідомлення.`,
+      reply_markup: { force_reply: true, selective: true, input_field_placeholder: "https://acmc.ua/…" } });
+    await env.MENU.put(`art:${chat}:${cq.from?.id}`, JSON.stringify({ mid: sent?.result?.message_id }),
+      { expirationTtl: 600 });
   } else if ((m = /^rep:(?:([a-z_]+):)?(\d+)$/.exec(data))) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде приблизно за хвилину" });
     await setMenu(env, chat, mid, mainKb(), false);
@@ -176,6 +202,21 @@ async function onMessage(env, msg) {
   if (env.CHAT_ID && String(chat) !== String(env.CHAT_ID)) return;
   const text = (msg.text || "").trim();
   const reply = msg.reply_to_message;
+  // 🔎 посилання від людини, яку щойно попросили (Reply не обов'язковий) або відповідь на підказку
+  const path = articlePath(text);
+  if (path && msg.from?.id) {
+    const key = `art:${chat}:${msg.from.id}`;
+    const raw = await env.MENU.get(key);
+    const isReply = reply?.from?.is_bot && (reply.text || "").includes(ART_ASK);
+    if (raw || isReply) {
+      const st = raw ? JSON.parse(raw) : {};
+      await env.MENU.delete(key);
+      const del = st.mid || (isReply ? reply.message_id : null);
+      if (del) await tg(env, "deleteMessage", { chat_id: chat, message_id: del });
+      await orderData(env, chat, `art:${path}`, msg.from);
+      return;
+    }
+  }
   // число від людини, якій щойно поставили питання «за скільки днів» (Reply не обов'язковий)
   const num = /^(\d{1,3})\s*$/.exec(text);
   if (num && msg.from?.id) {

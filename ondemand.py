@@ -48,11 +48,15 @@ def keyboard() -> dict:
 
 def job_key(job: str) -> str:
     """«all:7» → «7» (так повний звіт записано в .analytics_last.json), «fb_white:1» → без змін."""
+    if job.startswith("article:"):
+        return job
     plat, d = job.split(":")
     return d if plat == "all" else job
 
 
 def job_label(job: str) -> str:
+    if job.startswith("article:"):   # 11.12.2026: «🔎 Аналіз статті»
+        return "аналіз статті"
     plat, d = job.split(":")
     per = "добу" if d == "1" else f"{d} дн."
     name = dict(PLATFORMS).get(plat)
@@ -101,6 +105,8 @@ MENU_TEXT = ("<b>Аналітика – соцмережі й сайт АКМЦ<
                 "⏰ Коли публікувати – о котрій годині дописи редакції за 90 днів набирали найбільше (жовта й біла FB, "
                 "Instagram, Threads) і коли читають сайт; «Що перевірити» – години, де дописів поки замало. "
                 "⚖️ У звіті «🟡 Жовта FB» – баланс: охоплення у Facebook ↔ переходи на сайт (тест форматів, підсумок 28.12).\n\n"
+                "🔎 Аналіз статті – надішліть посилання на статтю acmc.ua: перегляди, звідки прийшли (з мітками FB), "
+                "час читання, міста, години, стать і вік (якщо читачів досить), запити в Google.\n\n"
                 "📥 Що приходить у цю гілку – щопонеділка о 10:00 звіт за тиждень. Звіт на вимогу приходить "
                 "приблизно за хвилину, видно, хто замовив.\n\n"
                 "✅ Що робити – «📊 Замовити звіт» → своя соцмережа (або «🗂 Усе» – кожна соцмережа окремим повідомленням) → "
@@ -235,6 +241,12 @@ def collect() -> list[str]:
                    text=f"✏️ {_name(cq.get('from'))}, за скільки днів зробити звіт (усі соцмережі)? "
                         "Напишіть число від 1 до 90 у відповідь на це повідомлення.",
                    reply_markup={"force_reply": True, "selective": True, "input_field_placeholder": "Напр. 14"})
+                continue
+            art = re.match(r"art:(/[\w\-/.%]+/)$", cq.get("data", ""))
+            if art:   # 11.12.2026: «🔎 Аналіз статті» (посилання прийняла «прийомна» Cloudflare)
+                job = f"article:{art.group(1)}"
+                days.append(job)
+                WHO.setdefault(job, _name(cq.get("from")))
                 continue
             m = re.match(r"rep:(?:([a-z_]+):)?(\d+)$", cq.get("data", ""))
             if msg.get("message_id"):

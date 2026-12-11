@@ -352,7 +352,9 @@ COUNTRY_NAMES = dict(COUNTRY_UA, **{"Ukraine": "Україна", "Czechia": "Ч�
                                     "Austria": "Австрія", "Sweden": "Швеція", "Norway": "Норвегія", "Finland": "Фінляндія",
                                     "Denmark": "Данія", "Belgium": "Бельгія", "Switzerland": "Швейцарія", "Portugal": "Португалія",
                                     "Romania": "Румунія", "Moldova": "Молдова", "Hungary": "Угорщина", "Bulgaria": "Болгарія",
-                                    "Israel": "Ізраїль", "Georgia": "Грузія"})
+                                    "Israel": "Ізраїль", "Georgia": "Грузія", "Kazakhstan": "Казахстан", "Indonesia": "Індонезія",
+                                    "Netherlands": "Нідерланди", "Canada": "Канада", "Ireland": "Ірландія",
+                                    "Turkey": "Туреччина", "Türkiye": "Туреччина", "India": "Індія"})
 AGE_UA = {"18-24": "18–24", "25-34": "25–34", "35-44": "35–44", "45-54": "45–54", "55-64": "55–64", "65+": "65+"}
 INTEREST_UA = {
     "Avid News Readers": "читають багато новин", "Avid Political News Readers": "політичні новини",

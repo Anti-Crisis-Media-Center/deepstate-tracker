@@ -63,7 +63,10 @@ jobs:
         run: |
           # кожен запит – «соцмережа:днів» (меню з 12.2026), «all:7» – повний звіт
           for j in ${{ steps.req.outputs.days }}; do
-            ANALYTICS_ONLY=${j%%:*} ANALYTICS_DAYS=${j##*:} python analytics.py || echo "Звіт $j не вдався"
+            case "$j" in
+              article:*) ARTICLE_PATH="${j#article:}" python article.py || echo "Аналіз статті не вдався" ;;
+              *) ANALYTICS_ONLY=${j%%:*} ANALYTICS_DAYS=${j##*:} python analytics.py || echo "Звіт $j не вдався" ;;
+            esac
           done
       - if: steps.req.outputs.old_btn != ''
         env:

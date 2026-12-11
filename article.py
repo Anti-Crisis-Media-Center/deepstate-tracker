@@ -90,12 +90,10 @@ def build(path: str, tok: str) -> str:
 
     # 1. перегляди
     v = [f"• Перегляди: <b>{fmt(views)}</b>, читачі: {fmt(users)}"]
-    if bot_n:
-        v.append(f"• ⚠️ Схожі на ботів ≈ {fmt(bot_n)} відвідувань (напряму, з комп'ютера, не з України, без дій)")
     peak = max(by_day, key=lambda x: x[1])
     v.append(f"• Найбільше за день – {datetime.strptime(peak[0], '%Y%m%d'):%d.%m.%Y}: {fmt(peak[1])}")
     first3 = sum(n for d, n in by_day if datetime.strptime(d, "%Y%m%d").date() <= start + timedelta(days=2))
-    if (end - start).days >= 7:
+    if 7 <= (end - start).days <= 120:   # для давніх статей GA4 могла почати рахувати не з дня публікації
         v.append(f"• За перші 3 доби – {pct(first3, views)}% усіх переглядів")
     last30 = sum(n for d, n in by_day if datetime.strptime(d, "%Y%m%d").date() > end - timedelta(days=30))
     if (end - start).days > 45:
@@ -134,7 +132,8 @@ def build(path: str, tok: str) -> str:
                                        "stringFilter": {"value": "scroll", "matchType": "EXACT"}}}]}}, s)
         scn = int(float(sc[0][0])) if sc else 0
         if scn and views:
-            r.append(f"• Догорнули до кінця статті (90% сторінки): ≈ {min(100, pct(scn, views))}% переглядів")
+            r.append(f"• Догорнули сторінку майже донизу (90%, разом із підвалом сайту): ≈ {min(100, pct(scn, views))}% "
+                     "переглядів")
     except Exception as e:  # noqa: BLE001
         print("scroll:", type(e).__name__)
     dev = {d: int(n) for d, n in rep(["deviceCategory"], ["screenPageViews"], page, s)}
