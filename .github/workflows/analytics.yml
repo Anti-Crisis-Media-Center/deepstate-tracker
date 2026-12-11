@@ -54,6 +54,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           ANALYTICS_DAYS: ${{ inputs.days || '7' }}
           AUTO_RUN: ${{ (github.event_name == 'schedule' || inputs.auto == '1') && '1' || '0' }}
+          WEEKLY_FULL: ${{ vars.WEEKLY_FULL }}   # 12.12.2026: «1» – понеділком знову повний звіт замість «Тиждень у цифрах»
         run: python ${{ inputs.script || 'analytics.py' }}
       # 30.11.2026: після щотижневого звіту – короткі кнопки «Звіт на вимогу:» знову внизу гілки
       # (раніше переносилися лише після звіту на вимогу, і під тижневим кнопок не було)
