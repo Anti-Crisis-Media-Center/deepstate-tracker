@@ -114,6 +114,24 @@ def section(ref: str, since: datetime, log) -> list[str]:
     return lines + [""]
 
 
+def summary(since: datetime, log) -> list[dict]:
+    """12.12.2026: для короткого тижневого підсумку – по каналу: назва, підписники (≈ від 1 000), нових відео, перегляди в них."""
+    out = []
+    for ref in [r.strip() for r in os.getenv("YOUTUBE_CHANNELS", "").split(",") if r.strip()]:
+        ch = _channel(ref, log)
+        if not ch:
+            continue
+        st = ch.get("statistics", {})
+        subs = int(st.get("subscriberCount") or 0)
+        subs_s = ("≈" + _fmt(subs)) if subs >= 1000 else (_fmt(subs) + _followers_delta(ref, subs, since))
+        uploads = ch.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
+        vids = _videos(_playlist_ids(uploads)) if uploads else []
+        new = [v for v in vids if v["snippet"]["publishedAt"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")]
+        out.append({"name": ch["snippet"]["title"], "subs": subs_s, "new": len(new),
+                    "views": sum(_views(v) for v in new)})
+    return out
+
+
 def sections(since: datetime, log) -> list[str]:
     if not os.getenv("YOUTUBE_API_KEY", "").strip():
         return []

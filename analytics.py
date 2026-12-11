@@ -763,6 +763,83 @@ def build() -> str:
     return SPLIT.join(chunks)
 
 
+def _editorial(posts: list) -> list:
+    """Дописи редакції – без DeepState, Меморіалу, листівок і зведень (вони виходять за розкладом)."""
+    return [p for p in posts if p.get("reach") is not None and not is_deepstate(p.get("text", ""))
+            and not is_memorial(p.get("text", "")) and not is_kartka(p) and not is_zvedennia(p.get("text", ""))]
+
+
+def _best(posts: list, unit: str) -> str:
+    ed = _editorial(posts)
+    if not ed:
+        return ""
+    p = max(ed, key=lambda x: x["reach"] or 0)
+    name = html.escape(short(p.get("text", "") or "допис", 45))
+    link = f'<a href="{p["url"]}">{name}</a>' if p.get("url") else name
+    return f"\n   ↳ найкращий допис редакції: {link} – {fmt(p['reach'])} {unit}"
+
+
+def build_summary() -> str:
+    """12.12.2026 (Юля): щопонеділка – короткий «Тиждень у цифрах» замість повного звіту (~9 повідомлень підряд).
+    Подробиці кожен замовляє сам кнопками. Тривога про ботів і перевірка кнопок – як раніше."""
+    import followers
+    kyiv = ZoneInfo("Europe/Kyiv")
+    s_, e_ = SINCE.astimezone(kyiv), NOW.astimezone(kyiv)
+    L = [f"📊 <b>Тиждень у цифрах: {s_:%d.%m}–{e_:%d.%m}</b>", ""]
+
+    def safe(name, f):
+        try:
+            return f()
+        except Exception as e:  # noqa: BLE001
+            log(f"Підсумок, {name}: {e}")
+            return None
+
+    def social(icon, title, d, key, word, unit):
+        if not d:
+            L.append(f"{icon} <b>{title}</b>: дані недоступні")
+            return
+        r = (f"{word} <b>{fmt(d['reach'])}</b>{delta(d.get('reach'), d.get('reach_prev'))}, "
+             if d.get("reach") is not None else "")
+        L.append(f"{icon} <b>{title}</b>: {r}підписники {fmt(d.get('followers'))}"
+                 f"{followers.delta(key, d.get('followers'), SINCE, NOW)}{_best(d.get('posts') or [], unit)}")
+
+    if YELLOW_PAGE_ID:
+        social("🟡", "Жовта FB", safe("жовта", lambda: facebook(YELLOW_PAGE_ID)), "fb_yellow", "охопл.", "охопл.")
+    social("⚪", "Біла FB", safe("біла", facebook), "fb_white", "охопл.", "охопл.")
+    social("📸", "Instagram", safe("instagram", instagram), "instagram", "охопл.", "охопл.")
+    social("🧵", "Threads", safe("threads", threads), "threads", "перегляди", "перегл.")
+    if os.getenv("TIKTOK_REFRESH_TOKEN", "").strip():
+        tt = safe("tiktok", lambda: tiktok_api.stats(SINCE, log))
+        if tt:
+            vids = tt.get("posts") or []
+            L.append(f"🎵 <b>TikTok</b>: нових відео {len(vids)}, перегляди в них <b>{fmt(sum(v.get('reach') or 0 for v in vids))}</b>, "
+                     f"підписники {fmt(tt.get('followers'))}{followers.delta('tiktok', tt.get('followers'), SINCE, NOW)}")
+        else:
+            L.append("🎵 <b>TikTok</b>: дані недоступні")
+    if os.getenv("YOUTUBE_API_KEY", "").strip():
+        for ch in safe("youtube", lambda: youtube_api.summary(SINCE, log)) or []:
+            L.append(f"▶️ <b>YouTube «{html.escape(ch['name'])}»</b>: нових відео {ch['new']}"
+                     + (f", перегляди в них <b>{fmt(ch['views'])}</b>" if ch["new"] else "") + f", підписники {ch['subs']}")
+    tg = safe("telegram", telegram)
+    L.append(f"✈️ <b>Telegram</b>: підписники {fmt(tg)}{telegram_delta(tg)}" if tg is not None else "✈️ <b>Telegram</b>: дані недоступні")
+    if os.getenv("GOOGLE_SA_JSON", "").strip():
+        site = ga4.site_summary(DAYS, log)
+        if site:
+            line = (f"🌐 <b>Сайт</b>: відвідування без схожих на ботів ≈ <b>{fmt(site['real'])}</b>"
+                    f"{delta(site['real'], site.get('real_prev'))}")
+            if site.get("top"):
+                t, path, n = site["top"]
+                t = html.escape(t[:55] + ("…" if len(t) > 55 else ""))
+                line += f'\n   ↳ найпопулярніша стаття: <a href="https://acmc.ua{html.escape(path)}">{t}</a> – {fmt(n)} перегл.'
+            L.append(line)
+        else:
+            L.append("🌐 <b>Сайт</b>: дані тимчасово недоступні")
+    L += ["", "Детальніше – «📊 Замовити звіт» → своя соцмережа, «🌐 Сайт» чи «🔎 Аналіз статті».",
+          "ℹ️ <i>У дужках – зміна до попереднього тижня. Facebook, Instagram і сайт – за повні дні до вчора. "
+          "Найкращий допис – серед дописів редакції, без DeepState, Меморіалу й листівок.</i>"]
+    return "\n".join(L)
+
+
 def _vis(t: str) -> int:
     import html as _hh
     return len(_hh.unescape(re.sub(r"<[^>]+>", "", t)))
@@ -844,7 +921,14 @@ if __name__ == "__main__":
     if os.getenv("AUTO_RUN", "0") == "1" and sent_recently(DAYS):
         log("Звіт за цей період уже надіслано протягом 12 год – пропускаю (подвійний автозапуск).")
         raise SystemExit(0)
-    report = build()
+    # 12.12.2026 (Юля): понеділковий автозвіт – короткий «Тиждень у цифрах»; повний – лише на вимогу
+    SUMMARY = os.getenv("AUTO_RUN", "0") == "1" and ONLY == "all" and os.getenv("WEEKLY_FULL", "0") != "1"
+    if SUMMARY or os.getenv("ANALYTICS_SUMMARY", "0") == "1" or "--summary" in sys.argv:
+        SUMMARY = True
+        REPORT_KEY = "summary"   # щоб «/report 7» протягом 10 хв не відповідав посиланням на підсумок
+        report = build_summary()
+    else:
+        report = build()
     # звіт на вимогу: хто замовив (26.11.2026). ORDERED_BY = «1=Ім'я;7=Ім'я» від ondemand.py
     import html as _html
     _who = dict(x.split("=", 1) for x in os.getenv("ORDERED_BY", "").split(";") if "=" in x).get(REPORT_KEY, "").strip()

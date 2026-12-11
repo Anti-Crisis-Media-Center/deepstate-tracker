@@ -399,6 +399,40 @@ INTEREST_UA = {
 }
 
 
+def site_summary(days: int, log=print) -> dict | None:
+    """12.12.2026: для короткого тижневого підсумку – відвідування без схожих на ботів (зараз і попередній
+    період) і найпопулярніша стаття. Заодно заповнює LAST_BOTS для тривоги про ботів."""
+    from datetime import date, timedelta
+    try:
+        tok = _token()
+        end = date.today() - timedelta(days=1)
+        start = end - timedelta(days=days - 1)
+        pend, pstart = start - timedelta(days=1), start - timedelta(days=days)
+        both = [{"startDate": start.isoformat(), "endDate": end.isoformat()},
+                {"startDate": pstart.isoformat(), "endDate": pend.isoformat()}]
+        tot = run_report({"dateRanges": both, "metrics": [{"name": "sessions"}]}, tok)
+        vals = {}
+        for row in tot.get("rows", []):
+            dr = next((d["value"] for d in row.get("dimensionValues", []) if d["value"].startswith("date_range")),
+                      "date_range_0")
+            vals[dr] = int(row["metricValues"][0]["value"])
+        c, p = vals.get("date_range_0", 0), vals.get("date_range_1")
+        b = bot_stats(start.isoformat(), end.isoformat(), c, tok)
+        pb = bot_stats(pstart.isoformat(), pend.isoformat(), p or 0, tok) if p else None
+        per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
+        LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
+        top = rows(run_report({"dateRanges": both[:1], "dimensions": [{"name": "pageTitle"}, {"name": "pagePath"}],
+                               "metrics": [{"name": "screenPageViews"}], "limit": 1,
+                               "dimensionFilter": {"notExpression": {"filter": {"fieldName": "pagePath", "inListFilter": {
+                                   "values": ["/"] + SKIP_PAGES}}}},
+                               "orderBys": [{"metric": {"metricName": "screenPageViews"}, "desc": True}]}, tok))
+        return {"real": c - b.get("bots", 0), "real_prev": (p - pb.get("bots", 0)) if (p and pb) else None,
+                "top": (_clean_title(top[0][0]), top[0][1], int(top[0][2])) if top else None}
+    except Exception as e:  # noqa: BLE001
+        log(f"GA4: підсумок – помилка {e}")
+        return None
+
+
 def audience_section(days: int, fmt, log=print) -> list[str]:
     from datetime import date, timedelta
     try:
