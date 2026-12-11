@@ -242,7 +242,7 @@ def collect() -> list[str]:
                         "Напишіть число від 1 до 90 у відповідь на це повідомлення.",
                    reply_markup={"force_reply": True, "selective": True, "input_field_placeholder": "Напр. 14"})
                 continue
-            art = re.match(r"art:(/[\w\-/.%]+/)$", cq.get("data", ""))
+            art = re.match(r"art:(/[A-Za-z0-9\-_/.%~]+/)$", cq.get("data", ""))
             if art:   # 11.12.2026: «🔎 Аналіз статті» (посилання прийняла «прийомна» Cloudflare)
                 job = f"article:{art.group(1)}"
                 days.append(job)

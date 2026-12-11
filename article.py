@@ -48,18 +48,26 @@ def norm_path(raw: str) -> str | None:
     p = re.sub(r"/amp/?$", "/", p)
     if not p.endswith("/"):
         p += "/"
-    if p == "/" or not re.fullmatch(r"/[\w\-/.%]+/", p):
+    if p == "/" or re.search(r"\s", p) or len(p) > 300:
         return None
     return p
 
 
+def variants(path: str) -> list[str]:
+    """11.12.2026: «zv’yazok» GA4 може зберігати і як ’, і як %e2%80%99 / %E2%80%99 – шукаємо всі форми."""
+    enc = urllib.parse.quote(path, safe="/-_.~")
+    return list(dict.fromkeys([path, enc, enc.lower(), re.sub(r"%[0-9a-f]{2}", lambda m: m.group(0).upper(), enc.lower())]))
+
+
 def build(path: str, tok: str) -> str:
     end = date.today() - timedelta(days=1)
-    def one(field):   # «/назва» і «/назва/…» (зокрема /amp/), але не «/назва-2/»
-        slug = path.rstrip("/")
-        return {"orGroup": {"expressions": [
-            {"filter": {"fieldName": field, "stringFilter": {"value": slug, "matchType": "EXACT"}}},
-            {"filter": {"fieldName": field, "stringFilter": {"value": slug + "/", "matchType": "BEGINS_WITH"}}}]}}
+    def one(field):   # «/назва» і «/назва/…» (зокрема /amp/), але не «/назва-2/»; усі форми запису адреси
+        ex = []
+        for v in variants(path):
+            slug = v.rstrip("/")
+            ex += [{"filter": {"fieldName": field, "stringFilter": {"value": slug, "matchType": "EXACT"}}},
+                   {"filter": {"fieldName": field, "stringFilter": {"value": slug + "/", "matchType": "BEGINS_WITH"}}}]
+        return {"orGroup": {"expressions": ex}}
     page, land = one("pagePath"), one("landingPage")
 
     def rep(dims, metrics, flt, start="2020-01-01", limit=100, order=None):
@@ -84,7 +92,7 @@ def build(path: str, tok: str) -> str:
     bots = rep([], ["sessions", "engagedSessions"], {"andGroup": {"expressions": [land, _bot_filter()]}}, s)
     bot_n = int(float(bots[0][0]) - float(bots[0][1])) if bots else 0
     out = [f"🔎 <b>Аналіз статті</b>", "",
-           f'<a href="https://acmc.ua{html.escape(path)}">{html.escape(title)}</a>',
+           f'<a href="https://acmc.ua{html.escape(urllib.parse.quote(path, safe="/-_.~"))}">{html.escape(title)}</a>',
            f"Дані з {start:%d.%m.%Y} (перший перегляд) до {end:%d.%m.%Y}"]
     sections: list[tuple[str, list[str]]] = []
 
@@ -196,7 +204,8 @@ def build(path: str, tok: str) -> str:
             g_start = max(start, end - timedelta(days=480)).isoformat()
             g_end = (date.today() - timedelta(days=3)).isoformat()
             url = f"{gsc.API}/sites/{urllib.parse.quote(site, safe='')}/searchAnalytics/query"
-            flt = [{"filters": [{"dimension": "page", "operator": "contains", "expression": path}]}]
+            rx = "(" + "|".join(re.escape(v) for v in variants(path)) + ")"
+            flt = [{"filters": [{"dimension": "page", "operator": "includingRegex", "expression": rx}]}]
             hdr = {"Authorization": f"Bearer {gt}"}
             body = {"startDate": g_start, "endDate": g_end, "type": "web", "dimensionFilterGroups": flt}
             t = requests.post(url, json=body, headers=hdr, timeout=60).json().get("rows", [])
@@ -224,7 +233,8 @@ def build(path: str, tok: str) -> str:
     for i, (t, lines) in enumerate(sections, 1):
         if lines:
             out += ["", f"<b>{i}. {t}:</b>", ""] + lines
-    who_ord = dict(x.split("=", 1) for x in os.getenv("ORDERED_BY", "").split(";") if "=" in x).get(f"article:{path}", "")
+    who_ord = next((v for k, v in (x.split("=", 1) for x in os.getenv("ORDERED_BY", "").split(";") if "=" in x)
+                    if k.startswith("article:") and norm_path(k[len("article:"):]) == path), "")
     if who_ord.strip():
         out += ["", f"👤 Замовлення: {html.escape(who_ord.strip())}"]
     return "\n".join(out)

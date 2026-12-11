@@ -48,11 +48,12 @@ export const ART_ASK = "надішліть посилання на статтю 
 export function articlePath(text) {
   const m = /(?:https?:\/\/)?(?:www\.)?acmc\.(?:ua|com\.ua)(\/[^\s?#]*)/i.exec(text || "");
   if (!m) return null;
+  // 11.12.2026: адреси бувають з апострофом (%e2%80%99) – лишаємо їх закодованими, лише ASCII
   let p = m[1];
-  try { p = decodeURI(p); } catch (e) { /* лишаємо як є */ }
+  try { p = encodeURI(decodeURI(p)); } catch (e) { /* лишаємо як є */ }
   p = p.replace(/\/amp\/?$/, "/");
   if (!p.endsWith("/")) p += "/";
-  if (p === "/" || !/^\/[\w\-\/.%\u0400-\u04FF]+\/$/.test(p) || p.length > 200) return null;
+  if (p === "/" || !/^\/[A-Za-z0-9\-_\/.%~]+\/$/.test(p) || p.length > 300) return null;
   return p;
 }
 
