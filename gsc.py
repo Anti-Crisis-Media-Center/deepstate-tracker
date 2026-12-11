@@ -36,7 +36,8 @@ def query(token: str, site: str, start: str, end: str, search_type: str, dims: l
     body = {"startDate": start, "endDate": end, "type": search_type, "rowLimit": limit}
     if dims:
         body["dimensions"] = dims
-    r = requests.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=60)
+    import ga4
+    r = ga4.post_retry(url, json=body, headers={"Authorization": f"Bearer {token}"})
     if r.status_code != 200:
         raise RuntimeError(f"GSC {r.status_code}: {r.text[:300]}")
     return r.json().get("rows", [])

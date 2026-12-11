@@ -216,10 +216,9 @@ def build(path: str, tok: str) -> str:
             flt = [{"filters": [{"dimension": "page", "operator": "includingRegex", "expression": rx}]}]
             hdr = {"Authorization": f"Bearer {gt}"}
             body = {"startDate": g_start, "endDate": g_end, "type": "web", "dimensionFilterGroups": flt}
-            t = requests.post(url, json=body, headers=hdr, timeout=60).json().get("rows", [])
-            q = requests.post(url, json=dict(body, dimensions=["query"], rowLimit=6), headers=hdr,
-                              timeout=60).json().get("rows", [])
-            dsc = requests.post(url, json=dict(body, type="discover"), headers=hdr, timeout=60).json().get("rows", [])
+            t = ga4.post_retry(url, json=body, headers=hdr).json().get("rows", [])
+            q = ga4.post_retry(url, json=dict(body, dimensions=["query"], rowLimit=6), headers=hdr).json().get("rows", [])
+            dsc = ga4.post_retry(url, json=dict(body, type="discover"), headers=hdr).json().get("rows", [])
             gl = []
             if t:
                 gl.append(f"• Пошук: покази {fmt(t[0]['impressions'])}, переходи {fmt(t[0]['clicks'])}, "

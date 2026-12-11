@@ -26,8 +26,32 @@ def _token() -> str:
     return creds.token
 
 
+RETRY_WAITS = (30, 60)  # секунди між повторами, якщо Google не відповів або перевантажений
+
+
+def post_retry(url: str, **kw) -> requests.Response:
+    """POST до API Google з повтором: тайм-аут, обрив з'єднання, 429 або 5xx – чекаємо й пробуємо ще."""
+    import time
+    kw.setdefault("timeout", 60)
+    for i, wait in enumerate((*RETRY_WAITS, None)):
+        try:
+            r = requests.post(url, **kw)
+            if r.status_code != 429 and r.status_code < 500:
+                return r
+            why = f"HTTP {r.status_code}"
+        except (requests.Timeout, requests.ConnectionError) as e:
+            if wait is None:
+                raise
+            why = type(e).__name__
+            r = None
+        if wait is None:
+            return r
+        print(f"Google не відповів ({why}), повтор {i + 1} за {wait} с", file=sys.stderr)
+        time.sleep(wait)
+
+
 def run_report(body: dict, token: str | None = None) -> dict:
-    r = requests.post(API, json=body, timeout=60, headers={"Authorization": f"Bearer {token or _token()}"})
+    r = post_retry(API, json=body, headers={"Authorization": f"Bearer {token or _token()}"})
     if r.status_code != 200:
         raise RuntimeError(f"GA4 {r.status_code}: {r.text[:400]}")
     return r.json()
