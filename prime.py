@@ -293,7 +293,9 @@ def lines(A, fmt, log=print) -> list[str]:
             out = ["• Найбільше читають о " + ", ".join(f"<b>{a}:00</b>" for a, _ in sorted(h[:3])),
                    "• Найменше – о " + ", ".join(f"{a}:00" for a, _ in sorted(h[-3:]))]
             ev = sum(b for a, b in h if 18 <= a <= 23)
-            out.append(f"• Увечері (18–24) – {round(ev / tot * 100)}% зацікавлених відвідувань")
+            share = ev / tot   # 11.12.2026 (Юля): «21% зацікавлених» – незрозуміло; рівномірно було б 25%
+            out.append("• Увечері (18–24) читають " + ("більше, ніж удень" if share > 0.3 else
+                                                         "приблизно як удень" if share >= 0.23 else "менше, ніж удень"))
             d = sorted(((int(a), int(b)) for a, b in dws), key=lambda x: -x[1])
             gdw = ["нд", "пн", "вт", "ср", "чт", "пт", "сб"]   # GA4: 0 = неділя
             if len(d) >= 3:
