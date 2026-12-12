@@ -791,7 +791,7 @@ def _deepstate_threads_line(th: dict | None) -> str:
     tot = sum(p.get("reach") or 0 for p in posts)
     dsv = sum(p.get("reach") or 0 for p in posts if (p.get("text") or "").startswith("DeepState:"))
     if tot:
-        parts.append(f"<b>{round(100 * dsv / tot)}%</b> переглядів дописів за тиждень ({fmt(dsv)} з {fmt(tot)})")
+        parts.append(f"дав <b>{round(100 * dsv / tot)}%</b> усіх переглядів дописів Threads за тиждень ({fmt(dsv)} з {fmt(tot)})")
     f = Path(__file__).parent / "data" / "threads_posts_24h.csv"
     if f.exists():
         rows = [r for r in csv.DictReader(f.open(encoding="utf-8"))
@@ -808,8 +808,8 @@ def _deepstate_threads_line(th: dict | None) -> str:
                                          "luhansk_newly_places") for n in (h.get(k) or "").split(";") if n.strip()]
                     place = (", " + re.sub(r"\s*\(.*?\)", "", names[0]).strip()) if names else ", без змін"
             d = datetime.fromisoformat(best["post_date"])
-            parts.append(f"через добу типово <b>{fmt(round(_median(vals)))}</b> на допис ({len(rows)} доп.), "
-                         f"найсильніший – {d:%d.%m}{place}: {fmt(int(best['views']))}")
+            parts.append(f"звичайний добовий допис – <b>≈{fmt(round(_median(vals)))}</b> переглядів за першу добу "
+                         f"({len(rows)} доп.); найкращий – {d:%d.%m}{place}: {fmt(int(best['views']))}")
     return ("\n   ↳ DeepState: " + "; ".join(parts)) if parts else ""
 
 
@@ -875,7 +875,7 @@ def build_summary() -> str:
     L += ["", "Детальніше – «📊 Замовити звіт» → своя соцмережа, «🌐 Сайт» чи «🔎 Аналіз статті».",
           "ℹ️ <i>У дужках – зміна до попереднього тижня. Facebook, Instagram і сайт – за повні дні до вчора. "
           "Найкращий допис – серед дописів редакції, без DeepState, Меморіалу й листівок. "
-          "DeepState у Threads: частка переглядів дописів тижня й типові перегляди добового допису через добу.</i>"]
+          "DeepState у Threads: «звичайний» – медіана (половина днів більше, половина менше; один рекордний день її не зсуває).</i>"]
     return "\n".join(L)
 
 
