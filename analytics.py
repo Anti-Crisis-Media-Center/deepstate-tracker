@@ -779,6 +779,40 @@ def _best(posts: list, unit: str) -> str:
     return f"\n   ↳ найкращий допис редакції: {link} – {fmt(p['reach'])} {unit}"
 
 
+def _deepstate_threads_line(th: dict | None) -> str:
+    """12.12.2026 (Юля): як DeepState впливає на Threads – частка переглядів дописів тижня, що припала на DeepState,
+    і типові перегляди добового допису DeepState через добу (data/threads_posts_24h.csv, медіана), найсильніший день."""
+    import csv
+    from pathlib import Path
+    kyiv = ZoneInfo("Europe/Kyiv")
+    s_, e_ = SINCE.astimezone(kyiv).date().isoformat(), NOW.astimezone(kyiv).date().isoformat()
+    parts = []
+    posts = (th or {}).get("posts") or []
+    tot = sum(p.get("reach") or 0 for p in posts)
+    dsv = sum(p.get("reach") or 0 for p in posts if (p.get("text") or "").startswith("DeepState:"))
+    if tot:
+        parts.append(f"<b>{round(100 * dsv / tot)}%</b> переглядів дописів за тиждень ({fmt(dsv)} з {fmt(tot)})")
+    f = Path(__file__).parent / "data" / "threads_posts_24h.csv"
+    if f.exists():
+        rows = [r for r in csv.DictReader(f.open(encoding="utf-8"))
+                if r.get("kind") == "day" and s_ <= r.get("post_date", "") < e_ and (r.get("views") or "").isdigit()]
+        if rows:
+            vals = [int(r["views"]) for r in rows]
+            best = max(rows, key=lambda r: int(r["views"]))
+            place = ""
+            hist = Path(__file__).parent / "data" / "history.csv"
+            if hist.exists():
+                h = next((x for x in csv.DictReader(hist.open(encoding="utf-8")) if x.get("date") == best["post_date"]), None)
+                if h:
+                    names = [n for k in ("donetsk_deoccupied_places", "donetsk_newly_places", "luhansk_deoccupied_places",
+                                         "luhansk_newly_places") for n in (h.get(k) or "").split(";") if n.strip()]
+                    place = (", " + re.sub(r"\s*\(.*?\)", "", names[0]).strip()) if names else ", без змін"
+            d = datetime.fromisoformat(best["post_date"])
+            parts.append(f"через добу типово <b>{fmt(round(_median(vals)))}</b> на допис ({len(rows)} доп.), "
+                         f"найсильніший – {d:%d.%m}{place}: {fmt(int(best['views']))}")
+    return ("\n   ↳ DeepState: " + "; ".join(parts)) if parts else ""
+
+
 def build_summary() -> str:
     """12.12.2026 (Юля): щопонеділка – короткий «Тиждень у цифрах» замість повного звіту (~9 повідомлень підряд).
     Подробиці кожен замовляє сам кнопками. Тривога про ботів і перевірка кнопок – як раніше."""
@@ -807,7 +841,11 @@ def build_summary() -> str:
         social("🟡", "Жовта FB", safe("жовта", lambda: facebook(YELLOW_PAGE_ID)), "fb_yellow", "охопл.", "охопл.")
     social("⚪", "Біла FB", safe("біла", facebook), "fb_white", "охопл.", "охопл.")
     social("📸", "Instagram", safe("instagram", instagram), "instagram", "охопл.", "охопл.")
-    social("🧵", "Threads", safe("threads", threads), "threads", "перегляди", "перегл.")
+    th = safe("threads", threads)
+    social("🧵", "Threads", th, "threads", "перегляди", "перегл.")
+    ds = safe("deepstate-threads", lambda: _deepstate_threads_line(th))
+    if ds:
+        L[-1] += ds
     if os.getenv("TIKTOK_REFRESH_TOKEN", "").strip():
         tt = safe("tiktok", lambda: tiktok_api.stats(SINCE, log))
         if tt:
@@ -836,7 +874,8 @@ def build_summary() -> str:
             L.append("🌐 <b>Сайт</b>: дані тимчасово недоступні")
     L += ["", "Детальніше – «📊 Замовити звіт» → своя соцмережа, «🌐 Сайт» чи «🔎 Аналіз статті».",
           "ℹ️ <i>У дужках – зміна до попереднього тижня. Facebook, Instagram і сайт – за повні дні до вчора. "
-          "Найкращий допис – серед дописів редакції, без DeepState, Меморіалу й листівок.</i>"]
+          "Найкращий допис – серед дописів редакції, без DeepState, Меморіалу й листівок. "
+          "DeepState у Threads: частка переглядів дописів тижня й типові перегляди добового допису через добу.</i>"]
     return "\n".join(L)
 
 
