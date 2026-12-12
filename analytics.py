@@ -479,7 +479,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     sk = (lambda p: p["reach"] or 0) if any(p["reach"] for p in posts) else (lambda p: p["eng"])
     top = sorted(posts, key=sk, reverse=True)[:3]
     if top:
-        b3 += ["", "Найкращі:"]
+        b3 += ["", "Найкращі нові дописи:"]
     for i, p in enumerate(top, 1):
         val = f"{fmt(p['reach'])} {unit}" if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
         if p.get("comm"):
@@ -614,7 +614,7 @@ def _gain_lines(d: dict) -> list[str]:
         return ["ℹ️ <i>Що саме дало охоплення сторінки – з 30.11 (бот щоранку записує охоплення дописів).</i>"]
     items = g["items"]
     per = (f"{g['to']:%d.%m}" if g["from"] == g["to"] else f"{g['from']:%d.%m}–{g['to']:%d.%m}")
-    out = [f"Найбільше охопл. за {per} дали:" if items else f"Дописи сторінки за {per} охоплення не набрали."]
+    out = [f"Найбільше охопл. за {per} дали (зокрема старі дописи):" if items else f"Дописи сторінки за {per} охоплення не набрали."]
     for i, p in enumerate(items[:3], 1):
         extra = []
         if p.get("new_shares", 0) > 0:
