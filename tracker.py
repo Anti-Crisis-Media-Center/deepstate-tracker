@@ -3418,7 +3418,10 @@ def main() -> int:
     # хвиля 2: день зовсім без змін (і сіра зона теж) – мапа Донеччини замість чорної обкладинки
     fully_quiet = (all(not results[k]["newly_km2"] and not results[k]["deocc_km2"] and not results[k]["grey_km2"]
                        for k in OBLASTS) and not any((grey.get(k) or {}).get("cities") for k in OBLASTS))
-    if WAVE2 and fully_quiet and not day_map:
+    # 12.12.2026 (Юля, хвиля 14.12): змінилася лише сіра зона (окупації й деокупації немає) – теж мапа «Без змін»,
+    # не обкладинка (правило 7.12: скрізь мапа). Текст Telegram і далі пише рядок про район проникнення.
+    no_front = all(not results[k]["newly_km2"] and not results[k]["deocc_km2"] for k in OBLASTS)
+    if WAVE2 and not day_map and (fully_quiet or (WAVE3 and no_front)):
         day_map = quiet_day_map(today)
     # без звуку (рішення Юлі 12.11: звук лише в «Хвилини мовчання» о 9:00). Картинка (рішення 14.11.2026): у день змін –
     # мапа (як у Threads, сторіз і FB), у тихий день – фірмова обкладинка
