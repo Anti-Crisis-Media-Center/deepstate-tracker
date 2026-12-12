@@ -222,6 +222,41 @@ def account_insights(since: datetime, until: datetime, log) -> dict:
         return {}
 
 
+def recent_posts(log, limit: int = 25) -> list[dict]:
+    """Останні дописи акаунта: id, text, timestamp (12.12.2026 – для знімка «через добу»)."""
+    if not enabled():
+        return []
+    try:
+        uid = _user_id()
+        js = _check(requests.get(f"{GRAPH}/{uid}/threads", params={
+            "fields": "id,text,timestamp,media_type", "limit": limit, "access_token": _token()}, timeout=30).json())
+        return js.get("data", [])
+    except Exception as e:  # noqa: BLE001
+        log(f"Threads: список дописів не отримано – {e}")
+        return []
+
+
+def media_insights(media_id: str, log) -> dict:
+    """Статистика одного допису. API віддає лише views, likes, replies, reposts, quotes, shares –
+    відвідувань профілю й нових читачів для окремого допису в API немає (документація Threads Insights API)."""
+    try:
+        js = _check(requests.get(f"{GRAPH}/{media_id}/insights", params={
+            "metric": "views,likes,replies,reposts,quotes,shares", "access_token": _token()}, timeout=30).json())
+    except Exception as e:  # noqa: BLE001 – shares «в розробці»: без нього
+        log(f"Threads: статистика допису з shares не вийшла ({e}) – пробую без shares")
+        try:
+            js = _check(requests.get(f"{GRAPH}/{media_id}/insights", params={
+                "metric": "views,likes,replies,reposts,quotes", "access_token": _token()}, timeout=30).json())
+        except Exception as e2:  # noqa: BLE001
+            log(f"Threads: статистику допису не отримано – {e2}")
+            return {}
+    out = {}
+    for m in js.get("data", []):
+        vals = m.get("values") or [{}]
+        out[m["name"]] = (m.get("total_value") or {}).get("value", vals[0].get("value", 0))
+    return out
+
+
 # ============================ ПРОДОВЖЕННЯ МАРКЕРА ============================
 def _save_secret(name: str, value: str) -> bool:
     """Записує секрет у GitHub (потрібен GH_ADMIN_TOKEN з правом Secrets: write)."""

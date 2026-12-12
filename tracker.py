@@ -3498,9 +3498,62 @@ def main() -> int:
     if now.date().weekday() == WEEKLY_WEEKDAY and not DRY_RUN:
         step("Маркер Threads", lambda: threads_api.refresh_token(log, alert))
 
+    if not DRY_RUN:
+        step("Знімок Threads через добу", lambda: threads_snapshot_24h(now))
+
     run_summaries(now, new_state, lambda: save_json(current_path, new_state))
     save_json(current_path, new_state)
     return 0
+
+
+THREADS_SNAP = DATA / "threads_posts_24h.csv"
+THREADS_SNAP_COLS = ["snap_at", "kind", "post_date", "post_id", "published_at", "hours", "views", "likes", "replies",
+                     "reposts", "quotes", "shares", "account_profile_views", "followers", "followers_delta"]
+
+
+def threads_snapshot_24h(now: datetime) -> None:
+    """12.12.2026 (Юля): щоранку – статистика дописів DeepState у Threads, яким 20–30 год (добовий учорашній,
+    тижневий/місячний), у data/threads_posts_24h.csv. Відвідувань профілю й нових читачів для окремого допису
+    API не віддає – пишемо те, що є на рівні акаунта: перегляди профілю за той самий час і зміну кількості
+    читачів за добу (з history.csv). Кожен допис – один раз."""
+    import csv
+    seen = set()
+    if THREADS_SNAP.exists():
+        seen = {r["post_id"] for r in csv.DictReader(THREADS_SNAP.open(encoding="utf-8"))}
+    utc_now = datetime.now(KYIV)
+    rows = []
+    hist = read_history()
+    fol = {r["date"]: r.get("threads_followers") for r in hist}
+    for p in threads_api.recent_posts(log):
+        txt = (p.get("text") or "").strip()
+        if not txt.startswith("DeepState:") or p.get("id") in seen:
+            continue
+        ts = datetime.strptime(p["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
+        hours = (utc_now - ts).total_seconds() / 3600
+        if not 20 <= hours <= 30:
+            continue
+        ins = threads_api.media_insights(p["id"], log)
+        acc = threads_api.account_insights(ts, utc_now, log)
+        kind = "week" if "тижня" in txt.split("\n")[0] else "month" if "місяця" in txt.split("\n")[0] else "day"
+        pd_ = ts.astimezone(KYIV).date().isoformat()
+        f_now, f_prev = fol.get(now.date().isoformat()), fol.get((now.date() - timedelta(days=1)).isoformat())
+        delta = (int(f_now) - int(f_prev)) if (f_now and f_prev) else ""
+        rows.append({"snap_at": now.strftime("%Y-%m-%d %H:%M"), "kind": kind, "post_date": pd_, "post_id": p["id"],
+                     "published_at": ts.isoformat(), "hours": round(hours, 1),
+                     **{k: ins.get(k, "") for k in ("views", "likes", "replies", "reposts", "quotes", "shares")},
+                     "account_profile_views": acc.get("views", ""), "followers": f_now or "", "followers_delta": delta})
+    if not rows:
+        log("Знімок Threads через добу: дописів DeepState віком 20–30 год немає (або вже записані).")
+        return
+    new = not THREADS_SNAP.exists()
+    with THREADS_SNAP.open("a", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=THREADS_SNAP_COLS)
+        if new:
+            w.writeheader()
+        w.writerows(rows)
+    for r in rows:
+        log(f"Знімок Threads через добу: {r['kind']} {r['post_date']} – {r['views']} переглядів, "
+            f"{r['likes']} лайків (за {r['hours']} год)")
 
 
 if __name__ == "__main__":
