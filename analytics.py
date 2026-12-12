@@ -809,7 +809,7 @@ def _deepstate_threads_line(th: dict | None) -> str:
                     place = (", " + re.sub(r"\s*\(.*?\)", "", names[0]).strip()) if names else ", без змін"
             d = datetime.fromisoformat(best["post_date"])
             parts.append(f"звичайний добовий допис – <b>≈{fmt(round(_median(vals)))}</b> переглядів за першу добу "
-                         f"({len(rows)} доп.); найкращий – {d:%d.%m}{place}: {fmt(int(best['views']))}")
+                         f"({len(rows)} доп.); найсильніший – {d:%d.%m}{place}: {fmt(int(best['views']))}")
     return ("\n   ↳ DeepState: " + "; ".join(parts)) if parts else ""
 
 
