@@ -278,10 +278,15 @@ def facebook(PAGE_ID: str = PAGE_ID):
                + (p.get("shares") or {}).get("count", 0))
         # 13.12.2026: охоплення (унікальні) і перегляди (з повторами – це число Facebook тепер показує під дописом)
         # одним запитом; post_impressions_unique Meta більше не приймає
-        ins = get(f"{G}/{p['id']}/insights", metric="post_total_media_view_unique,post_total_media_view",
-                  access_token=ptok)
-        by = {m.get("name"): _metric({"data": [m]}) for m in ins.get("data", [])}
-        reach, views = by.get("post_total_media_view_unique"), by.get("post_total_media_view")
+        # (перевірено 13.12: перегляди – post_media_view; post_total_media_view Meta не приймає. Unique приходить
+        # двома рядками – беремо перший, як і раніше)
+        ins = get(f"{G}/{p['id']}/insights", metric="post_total_media_view_unique,post_media_view", access_token=ptok)
+        if "error" in ins:   # якщо перегляди колись перестануть приймати – охоплення не губимо
+            ins = get(f"{G}/{p['id']}/insights", metric="post_total_media_view_unique", access_token=ptok)
+        by: dict = {}
+        for m in ins.get("data", []):
+            by.setdefault(m.get("name"), _metric({"data": [m]}))
+        reach, views = by.get("post_total_media_view_unique"), by.get("post_media_view")
         kind, late = _fb_format(p, PAGE_ID, ptok)
         comm = (p.get("comments") or {}).get("summary", {}).get("total_count", 0)
         own = _own_comments(p["id"], PAGE_ID, ptok) if comm else 0   # 2.12.2026: власний коментар сторінки (посилання) – не реакція читачів
