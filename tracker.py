@@ -52,6 +52,7 @@ PUBLISH_HOUR = int(os.getenv("PUBLISH_HOUR", "8"))  # щоденний пост 
 SUMMARY_DELAY_MINUTES = {"week": 10, "month": 20}  # тижневий о 8:10, місячний о 8:20
 SHOW_DISTRICT = True  # «Миколаївка (Краматорський р-н)»
 MAX_WAIT_MINUTES = int(os.getenv("MAX_WAIT_MINUTES", "100"))
+SCHEDULE_LATEST_HOUR = int(os.getenv("SCHEDULE_LATEST_HOUR", "10"))   # 13.12: розклад GitHub публікує лише до 10:00
 
 DEEPSTATE_URL = "https://deepstatemap.live/api/history/last"
 
@@ -3260,6 +3261,14 @@ def main() -> int:
             return False
         done = st.get("summaries_done", {})
         return all(done.get(s["kind"]) == today for s in due_summaries(now))
+
+    # 13.12.2026 (Юля): запуск ЗА РОЗКЛАДОМ GitHub публікує лише до 10:00 за Києвом. З 5.12 GitHub запізнювався
+    # на 11–19 год, і пропущений допис міг вийти ввечері. Пізніше – нічого не робимо: тривога Healthchecks уже
+    # прийшла, Юля запускає вручну (workflow_dispatch, cron-job.org) – їх межа не стосується.
+    if (os.getenv("GITHUB_EVENT_NAME") == "schedule" and not force
+            and now.hour >= SCHEDULE_LATEST_HOUR and not os.getenv("NOW")):
+        log(f"Запуск за розкладом GitHub о {now:%H:%M} – пізніше {SCHEDULE_LATEST_HOUR}:00, не публікую. Вихід.")
+        return 0
 
     if not force:
         publish_at = now.replace(hour=PUBLISH_HOUR, minute=0, second=0, microsecond=0)
