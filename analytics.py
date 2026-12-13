@@ -276,11 +276,12 @@ def facebook(PAGE_ID: str = PAGE_ID):
         eng = ((p.get("reactions") or {}).get("summary", {}).get("total_count", 0)
                + (p.get("comments") or {}).get("summary", {}).get("total_count", 0)
                + (p.get("shares") or {}).get("count", 0))
-        reach = None
-        for metric in ("post_impressions_unique", "post_total_media_view_unique"):
-            reach = _metric(get(f"{G}/{p['id']}/insights", metric=metric, access_token=ptok))
-            if reach is not None:
-                break
+        # 13.12.2026: охоплення (унікальні) і перегляди (з повторами – це число Facebook тепер показує під дописом)
+        # одним запитом; post_impressions_unique Meta більше не приймає
+        ins = get(f"{G}/{p['id']}/insights", metric="post_total_media_view_unique,post_total_media_view",
+                  access_token=ptok)
+        by = {m.get("name"): _metric({"data": [m]}) for m in ins.get("data", [])}
+        reach, views = by.get("post_total_media_view_unique"), by.get("post_total_media_view")
         kind, late = _fb_format(p, PAGE_ID, ptok)
         comm = (p.get("comments") or {}).get("summary", {}).get("total_count", 0)
         own = _own_comments(p["id"], PAGE_ID, ptok) if comm else 0   # 2.12.2026: власний коментар сторінки (посилання) – не реакція читачів
@@ -289,7 +290,7 @@ def facebook(PAGE_ID: str = PAGE_ID):
         att0 = ((p.get("attachments") or {}).get("data") or [{}])[0]
         out["posts"].append({"id": p.get("id"), "text": p.get("message", ""), "url": p.get("permalink_url"),
                              "vid": str((att0.get("target") or {}).get("id") or ""),
-                             "reach": reach, "eng": eng, "kind": kind, "late": late,
+                             "reach": reach, "views": views, "eng": eng, "kind": kind, "late": late,
                              "lclicks": _link_clicks(p["id"], ptok),
                              "react": (p.get("reactions") or {}).get("summary", {}).get("total_count", 0),
                              "comm": comm})
@@ -482,6 +483,8 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
         b3 += ["", "Найкращі нові дописи:"]
     for i, p in enumerate(top, 1):
         val = f"{fmt(p['reach'])} {unit}" if p["reach"] is not None else f"{fmt(p['eng'])} взаємодій"
+        if p.get("views"):   # 13.12.2026: Facebook – ще й перегляди, як під дописом
+            val += f" · {fmt(p['views'])} перегл."
         if p.get("comm"):
             val += f", коментарі: {fmt(p['comm'])}"
         if p.get("lclicks") and p.get("kind") in ("text", "preview"):
@@ -704,6 +707,8 @@ def _footer() -> str:
                      + ("; дописи там – теж за вчора." if DAYS == 1 else "."))
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("«Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.")
+        parts.append("У дописах «охопл.» – скільки різних людей побачили допис; «перегл.» – скільки разів він з'являвся "
+                     "на екранах, з повторами (це число Facebook показує під дописом), тому воно більше.")
     if ONLY in ("all", "fb_yellow", "fb_white", "instagram", "threads"):
         parts.append(("Перегляди в Threads і TikTok – це перегляди, а не охоплення. " if ONLY == "all" else "")
                      + "Індекс DeepState – у скільки разів дописи DeepState охоплюють більше (понад 1) чи менше за решту дописів "
@@ -776,7 +781,8 @@ def _best(posts: list, unit: str) -> str:
     p = max(ed, key=lambda x: x["reach"] or 0)
     name = html.escape(short(p.get("text", "") or "допис", 45))
     link = f'<a href="{p["url"]}">{name}</a>' if p.get("url") else name
-    return f"\n   ↳ найкращий допис редакції: {link} – {fmt(p['reach'])} {unit}"
+    v = f" · {fmt(p['views'])} перегл." if p.get("views") else ""
+    return f"\n   ↳ найкращий допис редакції: {link} – {fmt(p['reach'])} {unit}{v}"
 
 
 def _deepstate_threads_line(th: dict | None) -> str:
