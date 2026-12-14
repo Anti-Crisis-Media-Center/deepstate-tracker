@@ -1001,6 +1001,82 @@ def run_preview(d: date, st: dict) -> None:
         st.setdefault("previewed", {})[key] = datetime.now(KYIV).isoformat(timespec="minutes")
 
 
+# ---- Збої Meta (рішення Юлі 14.12.2026): спроби до 12:00, вручну новинар на чергуванні до 12:30 ----
+RETRY_UNTIL = (12, 0)
+MANUAL_UNTIL = (12, 30)
+RETRY_EVERY = 300   # секунд між спробами
+_PERMANENT = ("token", "access token", "permission", "(#10)", "(#200)", "not authorized", "invalid parameter",
+              "error validating", "session has expired", "не підключений", "немає threads_token", "chat not found",
+              "forbidden", "not enough rights", "unsupported")
+_TRANSIENT = ("retry", "unexpected error", "temporar", "try again", "rate limit", "too many requests",
+              "please reduce", "internal server error", "bad gateway", "service unavailable", "timed out")
+
+
+def is_transient(e: Exception, net: str) -> bool:
+    """Чи варто пробувати ще: тимчасові збої Meta/мережі – так; ключ, доступ, параметри – ні.
+    Telegram: обрив зв'язку – НЕ повторюємо (могло вже вийти, перевірити неможливо), лише явну відмову API."""
+    msg = str(e).lower()
+    if any(k in msg for k in _PERMANENT):
+        return False
+    if net == "tg":
+        return isinstance(e, RuntimeError) and any(k in msg for k in _TRANSIENT)
+    if net == "stories":
+        return False    # сторіз не повторюємо: надійно перевірити, чи вийшла, неможливо (ризик дубля)
+    return True         # невідома помилка Meta – пробуємо ще, перед кожною спробою перевіряючи, чи допис уже є
+
+
+def _key(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "")).strip()[:80]
+
+
+def already_out(net: str, n: dict) -> str | None:
+    """Чи допис уже є на майданчику (Meta інколи відповідає помилкою, а допис створює). Посилання або None."""
+    key = _key(n["text"])
+    if not key:
+        return None
+    if net in ("fb", "fby"):
+        page_id, tok = fb_credentials(FB_WHITE if net == "fb" else FB_YELLOW)
+        js = _fb_check(requests.get(f"{FB_GRAPH}/{page_id}/posts", params={
+            "fields": "id,message", "since": int((datetime.now(KYIV) - timedelta(hours=8)).timestamp()),
+            "limit": 25, "access_token": tok}, timeout=60).json())
+        for p in js.get("data", []):
+            if key in _key(p.get("message")):
+                return f"https://www.facebook.com/{p['id']}"
+    elif net == "ig":
+        page_id, tok = fb_credentials()
+        ig_id = ig_api.ig_user_id(FB_GRAPH, page_id, tok)
+        js = _fb_check(requests.get(f"{FB_GRAPH}/{ig_id}/media", params={
+            "fields": "caption,permalink", "limit": 10, "access_token": tok}, timeout=60).json())
+        for m in js.get("data", []):
+            if key in _key(m.get("caption")):
+                return m.get("permalink") or "Instagram"
+    elif net == "threads":
+        tok = os.getenv("THREADS_TOKEN", "").strip()
+        js = _fb_check(requests.get(f"{THREADS_GRAPH}/me/threads", params={
+            "fields": "text,permalink", "limit": 10, "access_token": tok}, timeout=60).json())
+        for m in js.get("data", []):
+            if key in _key(m.get("text")):
+                return m.get("permalink") or "Threads"
+    return None
+
+
+def hand_off(p: dict, net: str, n: dict, err: Exception, transient: bool) -> None:
+    """Листівку не вдалося опублікувати – картка й текст у гілку для новинаря на чергуванні."""
+    why = (f"бот пробував до {RETRY_UNTIL[0]}:{RETRY_UNTIL[1]:02d}, остання помилка: {err}" if transient
+           else f"{err} – це не тимчасовий збій (ключ, доступ чи налаштування), повтори не допоможуть; Юлі – розібратися")
+    review_text(f"⛔ <b>{html.escape(p['title'])}</b> – {NET_LABEL[net]} не вийшло ({html.escape(str(why))[:600]}).\n"
+                f"<b>Новинар на чергуванні:</b> опублікуй вручну до {MANUAL_UNTIL[0]}:{MANUAL_UNTIL[1]:02d} – "
+                f"картка й текст нижче. Після {MANUAL_UNTIL[0]}:{MANUAL_UNTIL[1]:02d} не публікуємо.")
+    try:
+        review_photo(prepared(n["card"], n["fmt"]), f"Картка для: {NET_LABEL[net]}", False)
+    except Exception as e:  # noqa: BLE001
+        log(f"   картку для ручної публікації не надіслано: {e}")
+    review_text(html.escape(n["text"])[:4000])
+    if n.get("comment"):
+        review_text(("Відповідь під дописом" if net == "threads" else "Перший коментар") + ":\n"
+                    + html.escape(n["comment"]))
+
+
 def run_publish(d: date, st: dict) -> None:
     key = d.isoformat()
     if key in st.get("published", {}) and not FORCE:
@@ -1019,6 +1095,8 @@ def run_publish(d: date, st: dict) -> None:
         st.setdefault("published", {})[key] = "cancelled"
         return
     report_all = []
+    runs = []      # (p, lines, ready, broken, done)
+    pending = []   # [p, net, n, done, остання помилка]
     for p in plans:
         if p["stop"] or not p["nets"]:
             if p["stop"]:
@@ -1031,34 +1109,65 @@ def run_publish(d: date, st: dict) -> None:
             lines.insert(0, "🧪 <b>Тест.</b> Зараз опублікувала б:")
             for net in ready:
                 lines.append(f"✅ {NET_LABEL[net]}")
-        else:
-            ok_any, fail_any = False, False
-            done = st.setdefault("done", {}).setdefault(f"{key}:{p['event_id']}", {})
-            for net, n in ready.items():
-                if net in done:   # уже вийшло при попередньому запуску — не дублюємо
-                    lines.append(f"✅ {NET_LABEL[net]}: {html.escape(done[net])}")
-                    ok_any = True
-                    continue
+            runs.append((p, lines, ready, broken, None))
+            continue
+        done = st.setdefault("done", {}).setdefault(f"{key}:{p['event_id']}", {})
+        for net, n in ready.items():
+            if net in done:   # уже вийшло при попередньому запуску — не дублюємо
+                continue
+            try:
+                done[net] = PUBLISHERS[net](n, p)
+                save_state(st)   # одразу: якщо запуск обірветься, повтор не продублює
+            except Exception as e:  # noqa: BLE001
+                log(f"   {NET_LABEL[net]}: {e}")
+                pending.append([p, net, n, done, e])
+        runs.append((p, lines, ready, broken, done))
+
+    # Повтори (14.12): лише тимчасові збої; одне попередження на весь запуск, далі – передача людям
+    deadline = datetime.now(KYIV).replace(hour=RETRY_UNTIL[0], minute=RETRY_UNTIL[1], second=0, microsecond=0)
+    retry = [x for x in pending if is_transient(x[4], x[1])]
+    give_up = [x for x in pending if x not in retry]
+    tries = 1
+    if retry and datetime.now(KYIV) + timedelta(seconds=RETRY_EVERY) <= deadline:
+        names = ", ".join(f"{NET_LABEL[x[1]]} ({html.escape(x[0]['title'])})" for x in retry)
+        review_text(f"⚠️ Листівки: не вийшло – {names}. Остання помилка: {html.escape(str(retry[0][4]))[:300]}\n"
+                    f"Бот пробує сам кожні 5 хв до {RETRY_UNTIL[0]}:{RETRY_UNTIL[1]:02d} – <b>НІЧОГО НЕ РОБИ</b>, "
+                    f"інакше буде дубль. Якщо не вийде – надішлю картку й текст для ручної публікації.")
+        while retry and datetime.now(KYIV) + timedelta(seconds=RETRY_EVERY) <= deadline:
+            time.sleep(RETRY_EVERY)
+            tries += 1
+            still = []
+            for x in retry:
+                p, net, n, done, _ = x
                 try:
-                    tries = 3 if net == "threads" else 1   # Threads іноді разово відмовляє (1.12) – пробуємо ще
-                    for attempt in range(1, tries + 1):
-                        try:
-                            res = PUBLISHERS[net](n, p)
-                            break
-                        except Exception as e:  # noqa: BLE001
-                            if attempt == tries:
-                                raise
-                            log(f"   {NET_LABEL[net]}: спроба {attempt} не вдалася ({e}) – повторю за хвилину")
-                            time.sleep(60)
-                    if attempt > 1:
-                        res += f" (з {attempt}-ї спроби)"
-                    done[net] = res
-                    save_state(st)   # одразу: якщо запуск обірветься, повтор не продублює
-                    lines.append(f"✅ {NET_LABEL[net]}: {html.escape(res)}")
-                    ok_any = True
+                    link = already_out(net, n)
+                    if link:
+                        done[net] = f"{link} (Meta відповіла помилкою, але допис вийшов)"
+                    else:
+                        done[net] = PUBLISHERS[net](n, p) + f" (з {tries}-ї спроби)"
+                    save_state(st)
                 except Exception as e:  # noqa: BLE001
-                    lines.append(f"❌ {NET_LABEL[net]}: {html.escape(str(e))}")
-                    fail_any = True
+                    log(f"   {NET_LABEL[net]}, спроба {tries}: {e}")
+                    x[4] = e
+                    (still if is_transient(e, net) else give_up).append(x)
+            retry = still
+    for x in retry + give_up:
+        p, net, n, done, e = x
+        if net != "stories":   # сторіз вручну не передаємо (як у DeepState) – лише рядок у звіті
+            hand_off(p, net, n, e, x in retry)
+
+    for p, lines, ready, broken, done in runs:
+        if done is not None:
+            ok_any = any(net in done for net in ready)
+            fail_any = any(net not in done for net in ready)
+            for net in ready:
+                if net in done:
+                    lines.append(f"✅ {NET_LABEL[net]}: {html.escape(done[net])}")
+                else:
+                    err = next((x[4] for x in pending if x[0] is p and x[1] == net), "")
+                    lines.append(f"❌ {NET_LABEL[net]}: {html.escape(str(err))} – "
+                                 + ("сторіз не повторюємо й вручну не ставимо" if net == "stories"
+                                    else "передано новинарю на чергуванні"))
             if ok_any and not fail_any and not broken and p["folder"] and p["root"]:
                 try:
                     where = archive_folder(p["root"], p["folder"], d.year)
