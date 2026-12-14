@@ -3543,6 +3543,11 @@ def threads_snapshot_24h(now: datetime) -> None:
             continue
         ins = threads_api.media_insights(p["id"], log)
         acc = threads_api.account_insights(ts, utc_now, log)
+        # 14.12.2026: під час збою Meta API віддав views=0 при 11 лайках (допис 13.12 мав 3 707 переглядів за 12 год).
+        # 0 переглядів за наявних реакцій – неможливо: перегляди не записуємо, щоб не зіпсувати медіану в аналітиці
+        if str(ins.get("views", "")) == "0" and any(int(ins.get(k) or 0) for k in ("likes", "replies", "reposts", "quotes", "shares")):
+            log(f"Знімок Threads: допис {p['id']} – 0 переглядів при реакціях (збій Meta), перегляди не записую")
+            ins["views"] = ""
         kind = "week" if "тижня" in txt.split("\n")[0] else "month" if "місяця" in txt.split("\n")[0] else "day"
         pd_ = ts.astimezone(KYIV).date().isoformat()
         f_now, f_prev = fol.get(now.date().isoformat()), fol.get((now.date() - timedelta(days=1)).isoformat())
