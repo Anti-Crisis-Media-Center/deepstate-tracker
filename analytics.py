@@ -819,8 +819,15 @@ def _deepstate_threads_line(th: dict | None) -> str:
                                          "luhansk_newly_places") for n in (h.get(k) or "").split(";") if n.strip()]
                     place = (", " + re.sub(r"\s*\(.*?\)", "", names[0]).strip()) if names else ", без змін"
             d = datetime.fromisoformat(best["post_date"])
-            parts.append(f"звичайний добовий допис – <b>≈{fmt(round(_median(vals)))}</b> переглядів за першу добу "
-                         f"({len(rows)} доп.); найсильніший – {d:%d.%m}{place}: {fmt(int(best['views']))}")
+            if len(rows) >= 5:
+                parts.append(f"звичайний добовий допис – <b>≈{fmt(round(_median(vals)))}</b> переглядів за першу добу "
+                             f"({len(rows)} доп.); найсильніший – {d:%d.%m}{place}: {fmt(int(best['views']))}")
+            else:
+                # 14.12.2026 (Юля): з 2–4 дописів медіана вводить в оману (33 і 6 986 → «≈3 510») – показуємо самі цифри
+                srt = sorted(rows, key=lambda r: r["post_date"])
+                vals_s = ", ".join(f"{datetime.fromisoformat(r['post_date']):%d.%m} – {fmt(int(r['views']))}" for r in srt)
+                parts.append(f"добові дописи за першу добу: {vals_s} (замало дописів для «звичайного», від 5); "
+                             f"найсильніший – {d:%d.%m}{place}")
     return ("\n   ↳ DeepState: " + "; ".join(parts)) if parts else ""
 
 
@@ -886,7 +893,7 @@ def build_summary() -> str:
     L += ["", "Детальніше – «📊 Замовити звіт» → своя соцмережа, «🌐 Сайт» чи «🔎 Аналіз статті».",
           "ℹ️ <i>У дужках – зміна до попереднього тижня. Facebook, Instagram і сайт – за повні дні до вчора. "
           "Найкращий допис – серед дописів редакції, без DeepState, Меморіалу й листівок. "
-          "DeepState у Threads: «звичайний» – медіана (половина днів більше, половина менше; один рекордний день її не зсуває).</i>"]
+          "DeepState у Threads: «звичайний» – медіана (половина днів більше, половина менше; один рекордний день її не зсуває), рахуємо від 5 дописів.</i>"]
     return "\n".join(L)
 
 
