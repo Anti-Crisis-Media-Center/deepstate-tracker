@@ -214,7 +214,9 @@ def _closed_reach(url: str, metric: str, tok: str) -> tuple[int | None, int | No
     по днях з end_time — це кінець дня за тихоокеанським часом, тож день значення = end_time мінус доба."""
     first = min(min(CLOSED_PREV), min(CLOSED) - timedelta(days=7))
     start = datetime.combine(first - timedelta(days=2), datetime.min.time(), timezone.utc)
-    js = get(url, metric=metric, period="day", since=int(start.timestamp()), until=int(NOW.timestamp()),
+    # 14.12.2026: для минулих дат – з запасом 2 доби (Instagram ставить end_time наступного дня за тихоокеанським часом)
+    until = min(NOW + timedelta(days=2), datetime.now(timezone.utc)) if RANGE else NOW
+    js = get(url, metric=metric, period="day", since=int(start.timestamp()), until=int(until.timestamp()),
              access_token=tok)
     days: dict = {}
     for m in js.get("data", []):
@@ -508,7 +510,8 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     posts = d["posts"]
     per_ = (f"опубліковані {range_label()}" if RANGE else closed_label() if d.get("posts_day") else
             'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.')
-    b3 = [f"Дописи {per_}: {len(posts)}" if d.get("posts_day") else f"Нові дописи {per_}: {len(posts)}"]
+    b3 = [f"Дописи, {per_}: {len(posts)}" if RANGE else
+          f"Дописи {per_}: {len(posts)}" if d.get("posts_day") else f"Нові дописи {per_}: {len(posts)}"]
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
         b3.append(f"Реакції: {fmt(sum(p.get('react', 0) for p in posts))} · "
                   f"коментарі: {fmt(sum(p.get('comm', 0) for p in posts))}")
@@ -700,7 +703,7 @@ def _balance_yellow() -> list[str]:
 
 
 def _platform_blocks() -> list[tuple[str, callable]]:
-    blocks = [("telegram", lambda: (lambda tg: [f"<b>Telegram @acmc_ua</b>", f"Підписники: {fmt(tg)}{telegram_delta(tg)}", ""])(telegram()))]
+    blocks = [("telegram", lambda: (lambda tg: [f"<b>Telegram @acmc_ua</b>", ("Підписники зараз" if RANGE else "Підписники") + f": {fmt(tg)}{telegram_delta(tg)}", ""])(telegram()))]
     # жовта — основна й більша, тож першою (рішення Юлі 12.11.2026)
     if YELLOW_PAGE_ID:
         blocks.append(("fb_yellow", lambda: section("Facebook «АКМЦ» (жовта)", facebook(YELLOW_PAGE_ID), "Охоплення сторінки", "fb_yellow")
