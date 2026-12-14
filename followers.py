@@ -57,6 +57,13 @@ def delta(key: str, now_count, since: datetime, now: datetime | None = None) -> 
     return f" ({'+' if d > 0 else ''}{d}{note})" if d else f" (без змін{note})"
 
 
+def at(key: str, now: datetime) -> int | None:
+    """14.12.2026: скільки підписників було на кінець періоду – ранковий запис наступного дня (або найближчий раніше)."""
+    day = now.astimezone(KYIV).strftime("%Y-%m-%d")
+    rows = sorted((d, c) for d, k, c in _rows() if k == key and d <= day)
+    return rows[-1][1] if rows else None
+
+
 def collect(log=print) -> dict[str, int]:
     """Поточна кількість підписників на кожному майданчику, де її вдається отримати."""
     import os

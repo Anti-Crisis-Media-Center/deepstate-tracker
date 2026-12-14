@@ -58,6 +58,15 @@ def range_label() -> str:
 
 if RANGE:
     youtube_api.RANGE_LABEL = range_label()
+
+
+def fol_line(key, current) -> str:
+    """14.12.2026 (Юля): у звіті за дати – підписники на кінець періоду, а не сьогодні."""
+    import followers
+    was = followers.at(key, NOW) if key else None
+    if was is None:
+        return (f"зараз: <b>{fmt(current)}</b> (за ці дні бот ще не записував підписників – записи з 13.11.2026)")
+    return f"на {RANGE[1]:%d.%m}: <b>{fmt(was)}</b>" + followers.delta(key, current, SINCE, NOW)
 PREV = SINCE - timedelta(days=DAYS)
 # Facebook і Instagram рахують охоплення цілими днями й дораховують із запізненням, тож остання доба завжди
 # неповна. Для їхнього охоплення беремо лише ЗАКРИТІ дні: DAYS днів до вчора включно проти DAYS днів перед
@@ -509,7 +518,8 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     blocks.append(("Перегляди" if views else "Охоплення", b1))
     # 2. Підписники
     import followers   # «(+2)» — зміна за період з власного щоденного запису (рішення 13.11.2026)
-    b2 = [("Усього зараз" if RANGE else "Усього") + f": <b>{fmt(d.get('followers'))}</b>" + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else "")]
+    b2 = ["Усього " + fol_line(key, d.get("followers")) if RANGE else
+          f"Усього: <b>{fmt(d.get('followers'))}</b>" + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else "")]
     if d.get("fol") is not None:
         b2.append(f"За даними Meta {closed_label()}: підписалися {fmt(d['fol'])}, відписалися {fmt(d.get('unf') or 0)}")
     blocks.append(("Підписники", b2))
@@ -710,7 +720,7 @@ def _balance_yellow() -> list[str]:
 
 
 def _platform_blocks() -> list[tuple[str, callable]]:
-    blocks = [("telegram", lambda: (lambda tg: [f"<b>Telegram @acmc_ua</b>", ("Підписники зараз" if RANGE else "Підписники") + f": {fmt(tg)}{telegram_delta(tg)}", ""])(telegram()))]
+    blocks = [("telegram", lambda: (lambda tg: [f"<b>Telegram @acmc_ua</b>", (("Підписники " + fol_line("telegram", tg)) if RANGE else f"Підписники: {fmt(tg)}{telegram_delta(tg)}"), ""])(telegram()))]
     # жовта — основна й більша, тож першою (рішення Юлі 12.11.2026)
     if YELLOW_PAGE_ID:
         blocks.append(("fb_yellow", lambda: section("Facebook «АКМЦ» (жовта)", facebook(YELLOW_PAGE_ID), "Охоплення сторінки", "fb_yellow")
@@ -750,7 +760,7 @@ def _footer() -> str:
     if ONLY in ("all", "fb_yellow", "fb_white", "instagram"):
         if RANGE:
             parts.append(f"Дописи – опубліковані {range_label()}, охоплення й перегляди в них – за весь час до сьогодні. "
-                         "«Усього зараз» – підписники сьогодні, «за …: +N» – скільки додалося саме за обрані дні (бот записує підписників щодня з 13.11.2026).")
+                         "Підписники – на останній день періоду, «за …: +N» – скільки додалося саме за обрані дні (бот записує підписників щодня з 13.11.2026). Перегляди й охоплення вгорі – усього контенту сторінки за обрані дні (зокрема старих дописів).")
         else:
             parts.append("Facebook і Instagram — лише за повні дні (до вчора), бо останню добу вони дораховують із запізненням"
                          + ("; дописи там – теж за вчора." if DAYS == 1 else "."))
