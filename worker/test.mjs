@@ -58,6 +58,22 @@ assert(gh3 && JSON.parse(Buffer.from(gh3[1].inputs.update, "base64").toString())
 calls.length = 0;
 await send({ message: { message_id: 12, chat: { id: -100 }, from: { id: 42 }, text: "3", message_thread_id: 5 } });
 assert(!calls.some(([u]) => u.includes("github")), "друге число вже не замовляє");
+// 14.12.2026: дата і проміжок, помилка, «Минулий місяць»
+const ghData = () => { const g = calls.find(([u]) => u.includes("github")); return g && JSON.parse(Buffer.from(g[1].inputs.update, "base64").toString()).callback_query.data; };
+calls.length = 0;
+await send({ callback_query: { id: "d1", data: "ask:fb_yellow", from: { id: 43, first_name: "Таня" }, message: msg } });
+calls.length = 0;
+await send({ message: { message_id: 21, chat: { id: -100 }, from: { id: 43 }, text: "31.02", message_thread_id: 5 } });
+assert(!ghData() && JSON.stringify(calls).includes("такої дати немає"), "помилкова дата – підказка, без замовлення");
+calls.length = 0;
+await send({ message: { message_id: 22, chat: { id: -100 }, from: { id: 43 }, text: "1.11–3.11", message_thread_id: 5 } });
+assert(/^rep:fb_yellow:d\d{4}1101-\d{4}1103$/.test(ghData() || ""), "проміжок дат → GitHub");
+calls.length = 0;
+await send({ callback_query: { id: "d2", data: "mon:instagram", from, message: msg } });
+assert(/^rep:instagram:d\d{8}-\d{8}$/.test(ghData() || ""), "минулий місяць → GitHub");
+calls.length = 0;
+await send({ callback_query: { id: "d3", data: "rep:fb_white:d20261203-20261203", from, message: msg } });
+assert(ghData() === "rep:fb_white:d20261203-20261203", "кнопка з датою");
 // чужі повідомлення – нічого
 calls.length = 0;
 await send({ message: { message_id: 9, chat: { id: -100 }, text: "привіт", message_thread_id: 407 } });

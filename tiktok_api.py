@@ -51,6 +51,9 @@ def access_token(log=print) -> str | None:
         return None
 
 
+UNTIL = None   # 14.12.2026: кінець періоду для звіту за конкретні дати
+
+
 def stats(since: datetime, log=print) -> dict | None:
     tok = access_token(log)
     if not tok:
@@ -72,6 +75,8 @@ def stats(since: datetime, log=print) -> dict | None:
             if datetime.fromtimestamp(v["create_time"], timezone.utc) < since:
                 more = False
                 break
+            if UNTIL and datetime.fromtimestamp(v["create_time"], timezone.utc) >= UNTIL:
+                continue   # 14.12.2026: звіт за конкретні дати – новіші відео пропускаємо
             out["posts"].append({"created": v.get("create_time"),   # 10.12.2026: для «⏰ Коли публікувати»
                                  "text": v.get("title") or v.get("video_description", ""), "url": v.get("share_url"),
                                  "reach": v.get("view_count"),

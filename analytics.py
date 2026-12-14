@@ -27,9 +27,33 @@ PAGE_ID = os.getenv("FACEBOOK_PAGE_ID", "111460408546782")
 # жовта сторінка «Антикризовий медіа-центр» (36 тис.): бот бачить її з 12.11.2026 — Тетяна призначила її
 # основному портфоліо («Призначити партнерів», дозвіл «Статистика») і системному користувачу
 YELLOW_PAGE_ID = os.getenv("FACEBOOK_YELLOW_PAGE_ID", "414302258746592")
-DAYS = int(os.getenv("ANALYTICS_DAYS", "7"))
-NOW = datetime.now(timezone.utc)
-SINCE = NOW - timedelta(days=DAYS)
+# 14.12.2026 (Юля): крім «останні N днів» – конкретні дати: ANALYTICS_DAYS = «d20261203-20261212»
+# (один день – обидві дати однакові). Тоді NOW – кінець останнього дня (00:00 наступного за Києвом).
+_RAW_DAYS = os.getenv("ANALYTICS_DAYS", "7").strip()
+_RM = re.match(r"d(\d{8})-(\d{8})$", _RAW_DAYS)
+RANGE = None
+if _RM:
+    _kv = ZoneInfo("Europe/Kyiv")
+    _f, _t = (datetime.strptime(x, "%Y%m%d").date() for x in _RM.groups())
+    _f, _t = min(_f, _t), max(_f, _t)
+    RANGE = (_f, _t)
+    DAYS = (_t - _f).days + 1
+    NOW = datetime.combine(_t + timedelta(days=1), datetime.min.time(), _kv).astimezone(timezone.utc)
+    SINCE = datetime.combine(_f, datetime.min.time(), _kv).astimezone(timezone.utc)
+    import gsc as _gsc
+    ga4.END_DATE = _gsc.END_DATE = _t
+    tiktok_api.UNTIL = youtube_api.UNTIL = NOW
+else:
+    DAYS = int(_RAW_DAYS or "7")
+    NOW = datetime.now(timezone.utc)
+    SINCE = NOW - timedelta(days=DAYS)
+
+
+def range_label() -> str:
+    """«03.12» або «03.12–12.12» (рік – лише якщо не поточний)."""
+    f, t = RANGE
+    yr = "" if t.year == datetime.now(ZoneInfo("Europe/Kyiv")).year else f".{t.year}"
+    return f"{t:%d.%m}{yr}" if f == t else f"{f:%d.%m}–{t:%d.%m}{yr}"
 PREV = SINCE - timedelta(days=DAYS)
 # Facebook і Instagram рахують охоплення цілими днями й дораховують із запізненням, тож остання доба завжди
 # неповна. Для їхнього охоплення беремо лише ЗАКРИТІ дні: DAYS днів до вчора включно проти DAYS днів перед
@@ -52,6 +76,8 @@ def closed_label() -> str:
     # 28.11.2026: «за вчора (27.11)» – щоб не плутати охоплення сторінки (вчорашній повний день)
     # з дописами нижче (останні 24 год)
     a, b = min(CLOSED), max(CLOSED)
+    if RANGE:
+        return f"за {range_label()}"
     return f"за вчора ({b:%d.%m})" if a == b else f"за {a:%d.%m}–{b:%d.%m}"
 
 
@@ -420,7 +446,7 @@ def threads():
     out = {"name": me.get("username"), "followers": threads_api.followers(log),
            "reach": cur.get("views"), "reach_prev": prev_views, "posts": []}
     posts = get(f"{threads_api.GRAPH}/{me['id']}/threads", fields="id,text,timestamp,permalink",
-                since=int(SINCE.timestamp()), limit=50, access_token=tok)
+                since=int(SINCE.timestamp()), until=int(NOW.timestamp()), limit=50, access_token=tok)
     for p in posts.get("data", []):
         ins = get(f"{threads_api.GRAPH}/{p['id']}/insights", metric="views,likes,replies,reposts", access_token=tok)
         vals = {m["name"]: (m.get("values") or [{}])[0].get("value", 0) for m in ins.get("data", [])}
@@ -470,13 +496,13 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     blocks.append(("Перегляди" if views else "Охоплення", b1))
     # 2. Підписники
     import followers   # «(+2)» — зміна за період з власного щоденного запису (рішення 13.11.2026)
-    b2 = [f"Усього: <b>{fmt(d.get('followers'))}</b>" + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else "")]
+    b2 = [("Усього зараз" if RANGE else "Усього") + f": <b>{fmt(d.get('followers'))}</b>" + (followers.delta(key, d.get("followers"), SINCE, NOW) if key else "")]
     if d.get("fol") is not None:
         b2.append(f"За даними Meta {closed_label()}: підписалися {fmt(d['fol'])}, відписалися {fmt(d.get('unf') or 0)}")
     blocks.append(("Підписники", b2))
     # 3. Дописи
     posts = d["posts"]
-    per_ = (closed_label() if d.get("posts_day") else
+    per_ = (f"опубліковані {range_label()}" if RANGE else closed_label() if d.get("posts_day") else
             'за останні 7 днів' if DAYS == 7 else 'за останні 24 год' if DAYS == 1 else f'за останні {DAYS} дн.')
     b3 = [f"Дописи {per_}: {len(posts)}" if d.get("posts_day") else f"Нові дописи {per_}: {len(posts)}"]
     if any("comm" in p for p in posts):   # реакції й коментарі — щоб бачити, де реагують і що модерувати
@@ -693,8 +719,8 @@ def _platform_blocks() -> list[tuple[str, callable]]:
 
 
 def _footer() -> str:
-    per = "останню добу" if DAYS == 1 else f"останні {DAYS} дн."
-    prev = "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
+    per = range_label() if RANGE else "останню добу" if DAYS == 1 else f"останні {DAYS} дн."
+    prev = "попереднього такого самого періоду" if RANGE else "попередньої доби" if DAYS == 1 else ("попереднього тижня" if DAYS == 7 else f"попередніх {DAYS} дн.")
     cmp_ = ("у дужках — медіана за попередні 7 днів (типовий день без вірусних піків) і зміна до неї (для чисел до 300 — у штуках)" if BASE7
             else f"у дужках — зміна до {prev}")
     word = {"tiktok": "Перегляди", "threads": "Перегляди", "telegram": "Цифри", "youtube": "Цифри"}.get(ONLY, "Охоплення")
@@ -708,8 +734,12 @@ def _footer() -> str:
         parts.append("Як допис веде на сайт, бот визначає сам: превʼю, посилання в тексті, посилання в коментарі сторінки "
                      "(одразу чи пізніше за 15 хв), відео, без посилання.")
     if ONLY in ("all", "fb_yellow", "fb_white", "instagram"):
-        parts.append("Facebook і Instagram — лише за повні дні (до вчора), бо останню добу вони дораховують із запізненням"
-                     + ("; дописи там – теж за вчора." if DAYS == 1 else "."))
+        if RANGE:
+            parts.append(f"Дописи – опубліковані {range_label()}, охоплення й перегляди в них – за весь час до сьогодні. "
+                         "«Усього зараз» – підписники сьогодні, у дужках – зміна за обрані дні (бот записує їх щодня з 13.11.2026).")
+        else:
+            parts.append("Facebook і Instagram — лише за повні дні (до вчора), бо останню добу вони дораховують із запізненням"
+                         + ("; дописи там – теж за вчора." if DAYS == 1 else "."))
     if ONLY in ("all", "fb_yellow", "fb_white"):
         parts.append("«Найбільше дали» – скільки дописи сторінки набрали за ці дні, зокрема старі; «решта» – те, чого бот не бачить.")
         parts.append("У дописах «охопл.» – скільки різних людей побачили допис; «перегл.» – скільки разів він з'являвся "
@@ -722,6 +752,8 @@ def _footer() -> str:
         # 9.12.2026 (Юля): у примітці – конкретні дати, щоб було видно, що Google зсунутий назад
         _y = (NOW.astimezone(ZoneInfo("Europe/Kyiv")) - timedelta(days=1)).date()
         _g = _y - timedelta(days=2)
+        if RANGE:   # 14.12.2026: Search Console – не пізніше за 3 дні тому
+            _g = min(_y, datetime.now(ZoneInfo("Europe/Kyiv")).date() - timedelta(days=3))
         _d = lambda e: f"{e:%d.%m}" if DAYS == 1 else f"{e - timedelta(days=DAYS - 1):%d.%m}–{e:%d.%m}"  # noqa: E731
         site_note = (f"Сайт – за {_d(_y)} (повні дні до вчора: Google Analytics дораховує добу із запізненням); "
                      "у дужках – зміна до попереднього такого самого періоду.")
@@ -748,7 +780,9 @@ def build() -> str:
     kyiv = ZoneInfo("Europe/Kyiv")
     s_, e_ = SINCE.astimezone(kyiv), NOW.astimezone(kyiv)
     label = (f"{s_:%d.%m %H:%M} – {e_:%d.%m %H:%M}" if DAYS <= 3 else f"{s_:%d.%m}–{e_:%d.%m}")
-    if ONLY.startswith("site"):   # 9.12.2026: сайт – лише повні дні до вчора, тож і в заголовку дати, а не години
+    if RANGE:   # 14.12.2026: звіт за конкретні дати
+        label = range_label()
+    elif ONLY.startswith("site"):   # 9.12.2026: сайт – лише повні дні до вчора, тож і в заголовку дати, а не години
         y = (NOW.astimezone(kyiv) - timedelta(days=1)).date()
         f = y - timedelta(days=DAYS - 1)
         label = f"{y:%d.%m}" if DAYS == 1 else f"{f:%d.%m}–{y:%d.%m}"

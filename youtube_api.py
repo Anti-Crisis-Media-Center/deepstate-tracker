@@ -61,12 +61,15 @@ def _views(v: dict) -> int:
     return int(v.get("statistics", {}).get("viewCount") or 0)
 
 
+UNTIL = None   # 14.12.2026: кінець періоду для звіту за конкретні дати
+
+
 def _followers_delta(ref, count, since) -> str:
     """«(+100)» — зміна за період із запису followers.py. YouTube округлює число підписників
     (14 800), тож зміна видна лише сотнями."""
     try:
         import followers
-        return followers.delta(f"youtube:{ref}", count, since)
+        return followers.delta(f"youtube:{ref}", count, since, UNTIL)
     except Exception:  # noqa: BLE001
         return ""
 
@@ -90,7 +93,8 @@ def section(ref: str, since: datetime, log) -> list[str]:
     lines = [f"<b>YouTube «{html.escape(name)}»</b>", subs_line]
     uploads = ch.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
     vids = _videos(_playlist_ids(uploads)) if uploads else []
-    new = [v for v in vids if v["snippet"]["publishedAt"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")]
+    new = [v for v in vids if v["snippet"]["publishedAt"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")
+           and (not UNTIL or v["snippet"]["publishedAt"] < UNTIL.strftime("%Y-%m-%dT%H:%M:%SZ"))]
     _d = int(os.getenv("ANALYTICS_DAYS", "7"))
     lines.append(f"Нових відео {'за тиждень' if _d == 7 else 'за добу' if _d == 1 else f'за {_d} дн.'}: {len(new)}"
                  + (f", переглядів у них: {_fmt(sum(_views(v) for v in new))}" if new else ""))
@@ -126,7 +130,8 @@ def summary(since: datetime, log) -> list[dict]:
         subs_s = ("≈" + _fmt(subs)) if subs >= 1000 else (_fmt(subs) + _followers_delta(ref, subs, since))
         uploads = ch.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
         vids = _videos(_playlist_ids(uploads)) if uploads else []
-        new = [v for v in vids if v["snippet"]["publishedAt"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")]
+        new = [v for v in vids if v["snippet"]["publishedAt"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")
+           and (not UNTIL or v["snippet"]["publishedAt"] < UNTIL.strftime("%Y-%m-%dT%H:%M:%SZ"))]
         out.append({"name": ch["snippet"]["title"], "subs": subs_s, "new": len(new),
                     "views": sum(_views(v) for v in new)})
     return out

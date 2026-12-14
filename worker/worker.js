@@ -67,15 +67,58 @@ export function siteKb() {
 export function perKb(plat) {
   return { inline_keyboard: [
     [btn("Доба", `rep:${plat}:1`), btn("7 днів", `rep:${plat}:7`), btn("30 днів", `rep:${plat}:30`)],
-    [btn("✏️ Інший період", `ask:${plat}`)],
+    [btn("📅 Минулий місяць", `mon:${plat}`), btn("✏️ Інший період", `ask:${plat}`)],
     [btn("← Назад", plat.startsWith("site") ? "m:site" : "m:plat")],
   ] };
 }
 
 // Підказка «Інший період»: з її тексту потім дізнаємося, про яку соцмережу питали.
 export function askText(who, plat) {
-  return `✏️ ${who}, за скільки днів зробити звіт «${NAME[plat]}»? ` +
-    "Напишіть число від 1 до 90 у відповідь на це повідомлення.";
+  return `✏️ ${who}, за який період зробити звіт «${NAME[plat]}»? ` +
+    "Напишіть кількість днів (14), дату (3.12) або проміжок (3.12–12.12) – до 90 днів, не пізніше вчора.";
+}
+
+// 14.12.2026 (Юля): звіт за конкретні дати. Дата за Києвом як Date опівночі UTC.
+const DAY = 86400000;
+export function kyivToday(now = new Date()) {
+  const s = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(now);
+  return new Date(`${s}T00:00:00Z`);
+}
+const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
+export const periodKey = (f, t) => `d${ymd(f)}-${ymd(t)}`;
+
+export function lastMonth(today) {
+  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const to = new Date(first.getTime() - DAY);
+  return { from: new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1)), to };
+}
+
+// «14» → {days}; «3.12», «3.12.2026», «3.12–12.12», «3.12 - 12.12», «3.12 до 12.12» → {from,to,key};
+// помилка – {error}; не схоже на період – null.
+export function parsePeriod(text, today) {
+  const t = (text || "").trim().replace(/\s+/g, " ");
+  let m = /^(\d{1,3})$/.exec(t);
+  if (m) return { days: Math.max(1, Math.min(90, +m[1])) };
+  const D = "(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{2,4}))?";
+  m = new RegExp(`^${D}(?:\\s*(?:-|–|—|до|по)\\s*${D})?$`).exec(t);
+  if (!m) return null;
+  const yday = new Date(today.getTime() - DAY);
+  const mk = (d, mo, y) => {
+    let year = y ? (+y < 100 ? 2000 + +y : +y) : today.getUTCFullYear();
+    let dt = new Date(Date.UTC(year, +mo - 1, +d));
+    if (dt.getUTCMonth() !== +mo - 1 || dt.getUTCDate() !== +d) return null;
+    if (!y && dt > today) dt = new Date(Date.UTC(year - 1, +mo - 1, +d));   // сьогодні лишаємо – далі підкажемо
+    return dt;
+  };
+  let f = mk(m[1], m[2], m[3]);
+  const to = m[4] ? mk(m[4], m[5], m[6]) : f;
+  if (!f || !to) return { error: "такої дати немає" };
+  if (to < f && !m[3] && f.getUTCMonth() > to.getUTCMonth()) f = new Date(Date.UTC(f.getUTCFullYear() - 1, f.getUTCMonth(), f.getUTCDate()));
+  if (to < f) return { error: "перша дата пізніша за другу" };
+  if (to > yday) return { error: "за сьогодні дані ще не повні – оберіть вчора або раніше" };
+  if ((to - f) / DAY + 1 > 90) return { error: "проміжок – не довше за 90 днів" };
+  return { from: f, to, key: periodKey(f, to) };
 }
 
 export function platFromAsk(text) {
@@ -136,7 +179,7 @@ async function setMenu(env, chat, mid, kb, open) {
 }
 
 // Звіт: GitHub отримує «натискання» у звичному для ondemand.py вигляді (без id – відповідь уже дали тут).
-async function order(env, chat, plat, days, from) {
+async function order(env, chat, plat, days, from) {   // days – число або «dYYYYMMDD-YYYYMMDD»
   return orderData(env, chat, `rep:${plat}:${days}`, from);
 }
 
@@ -178,10 +221,15 @@ async function onCallback(env, cq) {
     await setMenu(env, chat, mid, mainKb(), false);
     const sent = await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
       text: askText(who(cq.from), m[1]),
-      reply_markup: { force_reply: true, selective: true, input_field_placeholder: "Напр. 14" } });
+      reply_markup: { force_reply: true, selective: true, input_field_placeholder: "14, 3.12 або 3.12–12.12" } });
     // 8.12.2026: у гілках Telegram відповідь часто йде не як Reply – запам'ятовуємо, хто й про що питав (10 хв)
     await env.MENU.put(`ask:${chat}:${cq.from?.id}`, JSON.stringify({ plat: m[1], mid: sent?.result?.message_id }),
       { expirationTtl: 600 });
+  } else if ((m = /^mon:([a-z_]+)$/.exec(data)) && NAME[m[1]]) {   // 14.12.2026: «📅 Минулий місяць»
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде приблизно за хвилину" });
+    await setMenu(env, chat, mid, mainKb(), false);
+    const lm = lastMonth(kyivToday());
+    await order(env, chat, m[1], periodKey(lm.from, lm.to), cq.from);
   } else if (data === "artask") {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
     await setMenu(env, chat, mid, mainKb(), false);
@@ -190,10 +238,10 @@ async function onCallback(env, cq) {
       reply_markup: { force_reply: true, selective: true, input_field_placeholder: "https://acmc.ua/…" } });
     await env.MENU.put(`art:${chat}:${cq.from?.id}`, JSON.stringify({ mid: sent?.result?.message_id }),
       { expirationTtl: 600 });
-  } else if ((m = /^rep:(?:([a-z_]+):)?(\d+)$/.exec(data))) {
+  } else if ((m = /^rep:(?:([a-z_]+):)?(\d+|d\d{8}-\d{8})$/.exec(data))) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде приблизно за хвилину" });
     await setMenu(env, chat, mid, mainKb(), false);
-    await order(env, chat, m[1] || "all", Math.max(1, Math.min(90, +m[2])), cq.from);
+    await order(env, chat, m[1] || "all", m[2].startsWith("d") ? m[2] : Math.max(1, Math.min(90, +m[2])), cq.from);
   } else {
     // старі кнопки (до 8.12) – показуємо нове меню
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
@@ -221,30 +269,27 @@ async function onMessage(env, msg) {
       return;
     }
   }
-  // число від людини, якій щойно поставили питання «за скільки днів» (Reply не обов'язковий)
-  const num = /^(\d{1,3})\s*$/.exec(text);
-  if (num && msg.from?.id) {
-    const key = `ask:${chat}:${msg.from.id}`;
-    const raw = await env.MENU.get(key);
-    if (raw) {
-      const st = JSON.parse(raw);
+  // число днів, дата чи проміжок від людини, якій щойно поставили питання (Reply не обов'язковий)
+  const per = parsePeriod(text, kyivToday());
+  const replyPlat = reply?.from?.is_bot ? platFromAsk(reply.text) : null;
+  if (per && (msg.from?.id || replyPlat)) {
+    const key = `ask:${chat}:${msg.from?.id}`;
+    const raw = msg.from?.id ? await env.MENU.get(key) : null;
+    if (raw || replyPlat) {
+      const st = raw ? JSON.parse(raw) : { plat: replyPlat, mid: reply?.message_id };
+      if (per.error) {   // підказка лишається – можна написати ще раз
+        await tg(env, "sendMessage", { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+          reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+          text: `⚠️ Не вийшло: ${per.error}. Напишіть ще раз, напр. 14, 3.12 або 3.12–12.12.` });
+        return;
+      }
       await env.MENU.delete(key);
       if (st.mid) await tg(env, "deleteMessage", { chat_id: chat, message_id: st.mid });
-      await order(env, chat, st.plat, Math.max(1, Math.min(90, +num[1])), msg.from);
+      await order(env, chat, st.plat, per.days ?? per.key, msg.from);
       return;
     }
   }
-  // відповідь числом на «✏️ … за скільки днів …»
-  if (reply?.from?.is_bot) {
-    const plat = platFromAsk(reply.text);
-    const n = /^(\d+)/.exec(text);
-    if (plat && n) {
-      await tg(env, "deleteMessage", { chat_id: chat, message_id: reply.message_id });
-      await order(env, chat, plat, Math.max(1, Math.min(90, +n[1])), msg.from);
-      return;
-    }
-    if (n) return dispatch(env, { message: msg }); // старі підказки – як раніше
-  }
+  if (reply?.from?.is_bot && /^(\d+)/.test(text)) return dispatch(env, { message: msg }); // старі підказки
   // /start у гілці «Аналітика» (повернути меню) і /report N – як раніше, через GitHub
   if (/^\/(start|buttons|knopky)(@\w+)?\b/.test(text) && msg.message_thread_id === THREAD) return dispatch(env, { message: msg });
   if (/^\/report(@\w+)?\s+\d+/.test(text)) return dispatch(env, { message: msg });

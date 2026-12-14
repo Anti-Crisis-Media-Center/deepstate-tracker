@@ -41,6 +41,12 @@ def delta(key: str, now_count, since: datetime, now: datetime | None = None) -> 
     base_date, base = before[-1] if before else rows[0]
     if base_date == today:
         return ""
+    # 14.12.2026: звіт за минулі дати – кінцеве число теж із запису (ранковий запис наступного дня ≈ кінець періоду)
+    if today < datetime.now(KYIV).strftime("%Y-%m-%d"):
+        upto = [r for r in rows if r[0] <= today]
+        if not upto:
+            return ""
+        now_count = upto[-1][1]
     d = now_count - base
     note = "" if before else f" з {base_date[8:10]}.{base_date[5:7]}"
     return f" ({'+' if d > 0 else ''}{d}{note})" if d else f" (без змін{note})"

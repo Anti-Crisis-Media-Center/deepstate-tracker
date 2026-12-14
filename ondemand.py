@@ -11,7 +11,7 @@
 
 Як попросити звіт:
 • закріплене повідомлення бота → «📊 Замовити звіт» → соцмережа → Доба / 7 днів / 30 днів;
-• «✏️ Інший період» – бот спитає число днів (1–90), відповісти на його повідомлення;
+• «✏️ Інший період» – бот спитає число днів (1–90), дату (3.12) чи проміжок (3.12–12.12) (з 14.12.2026);
 • або написати в групі /report 5 (усі соцмережі, від 1 до 90 днів).
 
 Меню зникло: написати /start у гілці «Аналітика».
@@ -58,6 +58,12 @@ def job_label(job: str) -> str:
     if job.startswith("article:"):   # 11.12.2026: «🔎 Аналіз статті»
         return "аналіз статті"
     plat, d = job.split(":")
+    rm = re.match(r"d(\d{8})-(\d{8})$", d)
+    if rm:   # 14.12.2026: конкретні дати
+        f, t = (datetime.strptime(x, "%Y%m%d") for x in rm.groups())
+        per = f"{f:%d.%m}" if f == t else f"{f:%d.%m}–{t:%d.%m}"
+        name = dict(PLATFORMS).get(plat)
+        return f"{name} за {per}" if name else f"звіт за {per}"
     per = "добу" if d == "1" else f"{d} дн."
     name = dict(PLATFORMS).get(plat)
     return f"{name} за {per}" if name else f"звіт за {per}"
@@ -110,7 +116,10 @@ MENU_TEXT = ("<b>Аналітика – соцмережі й сайт АКМЦ<
                 "📥 Що приходить у цю гілку – щопонеділка о 10:00 короткий «Тиждень у цифрах», подробиці – кнопками нижче. Звіт на вимогу приходить "
                 "приблизно за хвилину, видно, хто замовив.\n\n"
                 "✅ Що робити – «📊 Замовити звіт» → своя соцмережа → "
-                "період. «✏️ Інший період» – бот спитає, за скільки днів (1–90). «← Назад» – крок назад; "
+                "період. «📅 Минулий місяць» – календарний місяць (для звітів донорам). «✏️ Інший період» – напишіть "
+                "кількість днів (<b>14</b>), дату (<b>3.12</b>) або проміжок (<b>3.12–12.12</b>), до 90 днів, не пізніше вчора. "
+                "За минулі дати: зміна підписників – з 13.11.2026, «що дало охоплення» – з 29.11.2026, UTM-мітки – з 30.11.2026. "
+                "«← Назад» – крок назад; "
                 "меню саме повертається на початок за хвилину. Кнопка зникла – напишіть сюди <code>/start</code>.\n\n"
                 "📄 Докладна інструкція – «06 Аналітика – щотижневий звіт і YouTube»:\n"
                 "https://docs.google.com/document/d/1wYz3L-i1epbqqXegDXzSZL1_r19n77pn5a332NBSDEE/edit")
@@ -248,14 +257,15 @@ def collect() -> list[str]:
                 days.append(job)
                 WHO.setdefault(job, _name(cq.get("from")))
                 continue
-            m = re.match(r"rep:(?:([a-z_]+):)?(\d+)$", cq.get("data", ""))
+            m = re.match(r"rep:(?:([a-z_]+):)?(\d+|d\d{8}-\d{8})$", cq.get("data", ""))
             if msg.get("message_id"):
                 BTN_MSGS.append(int(msg["message_id"]))
             if cq.get("id"):   # з «прийомної» Cloudflare id немає – там уже відповіли
                 tg("answerCallbackQuery", callback_query_id=cq["id"], text="Прийнято, звіт буде за кілька хвилин")
             if m:
                 plat = m.group(1) if m.group(1) in PLAT_KEYS else "all"
-                job = f"{plat}:{max(1, min(90, int(m.group(2))))}"
+                per = m.group(2)
+                job = f"{plat}:{per}" if per.startswith("d") else f"{plat}:{max(1, min(90, int(per)))}"
                 days.append(job)
                 WHO.setdefault(job, _name(cq.get("from")))
             continue

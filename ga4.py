@@ -50,6 +50,14 @@ def post_retry(url: str, **kw) -> requests.Response:
         time.sleep(wait)
 
 
+END_DATE = None   # 14.12.2026: звіт за конкретні дати – останній день періоду (інакше вчора)
+
+
+def _end():
+    from datetime import date, timedelta
+    return END_DATE or (date.today() - timedelta(days=1))
+
+
 def run_report(body: dict, token: str | None = None) -> dict:
     r = post_retry(API, json=body, headers={"Authorization": f"Bearer {token or _token()}"})
     if r.status_code != 200:
@@ -209,7 +217,7 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
     except Exception as e:  # noqa: BLE001
         log(f"GA4: немає доступу ({e})")
         return ["<b>Сайт acmc.ua</b>: дані недоступні (немає ключа Google)", ""]
-    end = date.today() - timedelta(days=1)
+    end = _end()
     start = end - timedelta(days=days - 1)
     pend, pstart = start - timedelta(days=1), start - timedelta(days=days)
     cur = [{"startDate": start.isoformat(), "endDate": end.isoformat()}]
@@ -405,7 +413,7 @@ def site_summary(days: int, log=print) -> dict | None:
     from datetime import date, timedelta
     try:
         tok = _token()
-        end = date.today() - timedelta(days=1)
+        end = _end()
         start = end - timedelta(days=days - 1)
         pend, pstart = start - timedelta(days=1), start - timedelta(days=days)
         both = [{"startDate": start.isoformat(), "endDate": end.isoformat()},
@@ -437,7 +445,7 @@ def audience_section(days: int, fmt, log=print) -> list[str]:
     from datetime import date, timedelta
     try:
         tok = _token()
-        end = date.today() - timedelta(days=1)
+        end = _end()
         start = end - timedelta(days=days - 1)
         rng = [{"startDate": start.isoformat(), "endDate": end.isoformat()}]
 

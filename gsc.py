@@ -14,6 +14,15 @@ import requests
 API = "https://searchconsole.googleapis.com/webmasters/v3"
 
 
+
+END_DATE = None   # 14.12.2026: звіт за конкретні дати – не пізніше за останній день періоду
+
+
+def _gend():
+    import datetime as _dt
+    lag = _dt.date.today() - _dt.timedelta(days=3)   # Search Console запізнюється на 2–3 дні
+    return min(END_DATE, lag) if END_DATE else lag
+
 def _token() -> str:
     from google.auth.transport.requests import Request
     from google.oauth2 import service_account
@@ -57,7 +66,7 @@ def section(days: int, fmt, delta, title_of=None, log=print) -> tuple[str, list[
         site = next((x["siteUrl"] for x in sites(tok) if "acmc" in x["siteUrl"]), None)
         if not site:
             return "", []
-        end = dt.date.today() - dt.timedelta(days=3)
+        end = _gend()
         start = end - dt.timedelta(days=days - 1)
         pend, pstart = start - dt.timedelta(days=1), start - dt.timedelta(days=days)
         cur, prev = (str(start), str(end)), (str(pstart), str(pend))
@@ -130,7 +139,7 @@ if __name__ == "__main__":
         raise SystemExit("Бот поки не має доступу до Search Console.")
     site = next((s["siteUrl"] for s in ss if "acmc" in s["siteUrl"]), ss[0]["siteUrl"])
     days = int(os.getenv("DAYS") or 7)
-    end = dt.date.today() - dt.timedelta(days=3)          # Search Console запізнюється на 2–3 дні
+    end = _gend()          # Search Console запізнюється на 2–3 дні
     start = end - dt.timedelta(days=days - 1)
     print(f"\n{site}: {start} – {end}")
     for typ, name in [("discover", "Discover"), ("googleNews", "Google News"), ("news", "Пошук → вкладка «Новини»"),
