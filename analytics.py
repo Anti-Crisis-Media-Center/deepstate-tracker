@@ -216,8 +216,15 @@ def _closed_reach(url: str, metric: str, tok: str) -> tuple[int | None, int | No
     start = datetime.combine(first - timedelta(days=2), datetime.min.time(), timezone.utc)
     # 14.12.2026: для минулих дат – з запасом 2 доби (Instagram ставить end_time наступного дня за тихоокеанським часом)
     until = min(NOW + timedelta(days=2), datetime.now(timezone.utc)) if RANGE else NOW
-    js = get(url, metric=metric, period="day", since=int(start.timestamp()), until=int(until.timestamp()),
-             access_token=tok)
+    # 14.12.2026: Instagram віддає щонайбільше 30 днів за запит – беремо шматками (раніше у звіті за 30 днів
+    # охоплення Instagram просто не було)
+    data, a = [], start
+    while a < until:
+        b = min(a + timedelta(days=29), until)
+        data += get(url, metric=metric, period="day", since=int(a.timestamp()), until=int(b.timestamp()),
+                    access_token=tok).get("data", [])
+        a = b
+    js = {"data": data}
     days: dict = {}
     for m in js.get("data", []):
         for v in m.get("values") or []:
