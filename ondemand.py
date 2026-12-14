@@ -99,6 +99,9 @@ def remove_old_buttons() -> None:
     for mid in dict.fromkeys(ids):
         r = tg("deleteMessage", chat_id=CHAT, message_id=mid)
         print(f"Старе меню {mid}:", "видалено" if r.get("ok") else r.get("description", r))
+        if not r.get("ok"):   # 14.12.2026: старше 48 год бот не видаляє – хоча б відкріпити й прибрати кнопку
+            tg("unpinChatMessage", chat_id=CHAT, message_id=mid)
+            tg("editMessageReplyMarkup", chat_id=CHAT, message_id=mid, reply_markup={"inline_keyboard": []})
     _state_set("menu_msg", 0)
 
 

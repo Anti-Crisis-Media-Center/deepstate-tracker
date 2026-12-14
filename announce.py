@@ -1,6 +1,11 @@
 """Одноразове оголошення в гілку «Аналітика» (14.12.2026) – після надсилання файл видаляємо."""
 import os, sys, requests
-TOK, CHAT = os.getenv("ANALYTICS_BOT_TOKEN", ""), os.getenv("ANALYTICS_CHAT_ID", "")
+TOK = os.getenv("ANALYTICS_BOT_TOKEN", "")
+CHAT = os.getenv("ANALYTICS_CHAT_ID", "").strip() or os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+# старе меню 1562 бот не зміг видалити (старше 48 год) – відкріплюємо й прибираємо з нього кнопку
+for m, kw in (("unpinChatMessage", {"message_id": 1562}), ("editMessageReplyMarkup", {"message_id": 1562, "reply_markup": {"inline_keyboard": []}})):
+    rr = requests.post(f"https://api.telegram.org/bot{TOK}/{m}", json={"chat_id": CHAT, **kw}, timeout=30).json()
+    print(m, "ok" if rr.get("ok") else rr.get("description"))
 if os.getenv("ANALYTICS_DRY_RUN", "").lower() in ("1", "true"):
     print("dry run"); sys.exit(0)
 TEXT = ("🆕 <b>Звіт тепер можна замовити за конкретну дату або проміжок</b>\n\n"
