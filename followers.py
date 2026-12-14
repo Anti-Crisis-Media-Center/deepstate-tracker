@@ -4,7 +4,7 @@
 не впливає. Зміна з'являється, щойно в записі є день до початку періоду; поки запис коротший — порівнюємо
 з першим днем запису й пишемо його дату."""
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -41,12 +41,17 @@ def delta(key: str, now_count, since: datetime, now: datetime | None = None) -> 
     base_date, base = before[-1] if before else rows[0]
     if base_date == today:
         return ""
-    # 14.12.2026: звіт за минулі дати – кінцеве число теж із запису (ранковий запис наступного дня ≈ кінець періоду)
+    # 14.12.2026: звіт за минулі дати – кінцеве число теж із запису (ранковий запис наступного дня ≈ кінець
+    # періоду), а підпис явний: «· за 05.12: +4», щоб не читали як зміну від того дня до сьогодні (питання Юлі)
     if today < datetime.now(KYIV).strftime("%Y-%m-%d"):
         upto = [r for r in rows if r[0] <= today]
         if not upto:
             return ""
-        now_count = upto[-1][1]
+        d = upto[-1][1] - base
+        f_ = datetime.strptime(base_date, "%Y-%m-%d")
+        t_ = datetime.strptime(today, "%Y-%m-%d") - timedelta(days=1)
+        per = f"{t_:%d.%m}" if f_.date() >= t_.date() else f"{f_:%d.%m}–{t_:%d.%m}"
+        return f" · за {per}: {'+' if d > 0 else ''}{d}" if d else f" · за {per}: без змін"
     d = now_count - base
     note = "" if before else f" з {base_date[8:10]}.{base_date[5:7]}"
     return f" ({'+' if d > 0 else ''}{d}{note})" if d else f" (без змін{note})"
