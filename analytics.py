@@ -54,6 +54,10 @@ def range_label() -> str:
     f, t = RANGE
     yr = "" if t.year == datetime.now(ZoneInfo("Europe/Kyiv")).year else f".{t.year}"
     return f"{t:%d.%m}{yr}" if f == t else f"{f:%d.%m}–{t:%d.%m}{yr}"
+
+
+if RANGE:
+    youtube_api.RANGE_LABEL = range_label()
 PREV = SINCE - timedelta(days=DAYS)
 # Facebook і Instagram рахують охоплення цілими днями й дораховують із запізненням, тож остання доба завжди
 # неповна. Для їхнього охоплення беремо лише ЗАКРИТІ дні: DAYS днів до вчора включно проти DAYS днів перед
