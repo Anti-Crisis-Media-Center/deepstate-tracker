@@ -101,7 +101,7 @@ export function parsePeriod(text, today) {
   let m = /^(\d{1,3})$/.exec(t);
   if (m) return { days: Math.max(1, Math.min(90, +m[1])) };
   const D = "(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{2,4}))?";
-  m = new RegExp(`^${D}(?:\\s*(?:-|–|—|до|по)\\s*${D})?$`).exec(t);
+  m = new RegExp(`^${D}(?:\\s*(?:[-‐‑‒–—―−]|до|по)\\s*${D})?$`).exec(t);
   if (!m) return null;
   const yday = new Date(today.getTime() - DAY);
   const mk = (d, mo, y) => {
