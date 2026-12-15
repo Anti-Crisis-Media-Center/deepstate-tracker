@@ -17,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "preview — превʼю, publish — публікація, poll — перевірити кнопку, week — огляд на 2 тижні"
+        description: "preview — превʼю, publish — публікація, poll — перевірити кнопку, week — огляд на 2 тижні, outcheck — чи бачить бот уже опубліковану листівку (нічого не публікує)"
         type: choice
-        options: [preview, publish, poll, week]
+        options: [preview, publish, poll, week, outcheck]
         default: preview
       date:
         description: "Дата РРРР-ММ-ДД (порожньо — завтра для превʼю, сьогодні для публікації)"

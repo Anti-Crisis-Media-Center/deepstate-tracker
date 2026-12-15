@@ -1029,16 +1029,17 @@ def _key(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "")).strip()[:80]
 
 
-def already_out(net: str, n: dict) -> str | None:
-    """Чи допис уже є на майданчику (Meta інколи відповідає помилкою, а допис створює). Посилання або None."""
+def already_out(net: str, n: dict, hours: int = 8, limit: int = 10) -> str | None:
+    """Чи допис уже є на майданчику (Meta інколи відповідає помилкою, а допис створює). Посилання або None.
+    hours / limit – ширше вікно лише для режиму outcheck (перевірка без публікації)."""
     key = _key(n["text"])
     if not key:
         return None
     if net in ("fb", "fby"):
         page_id, tok = fb_credentials(FB_WHITE if net == "fb" else FB_YELLOW)
         js = _fb_check(requests.get(f"{FB_GRAPH}/{page_id}/posts", params={
-            "fields": "id,message", "since": int((datetime.now(KYIV) - timedelta(hours=8)).timestamp()),
-            "limit": 25, "access_token": tok}, timeout=60).json())
+            "fields": "id,message", "since": int((datetime.now(KYIV) - timedelta(hours=hours)).timestamp()),
+            "limit": max(25, limit), "access_token": tok}, timeout=60).json())
         for p in js.get("data", []):
             if key in _key(p.get("message")):
                 return f"https://www.facebook.com/{p['id']}"
@@ -1046,14 +1047,14 @@ def already_out(net: str, n: dict) -> str | None:
         page_id, tok = fb_credentials()
         ig_id = ig_api.ig_user_id(FB_GRAPH, page_id, tok)
         js = _fb_check(requests.get(f"{FB_GRAPH}/{ig_id}/media", params={
-            "fields": "caption,permalink", "limit": 10, "access_token": tok}, timeout=60).json())
+            "fields": "caption,permalink", "limit": limit, "access_token": tok}, timeout=60).json())
         for m in js.get("data", []):
             if key in _key(m.get("caption")):
                 return m.get("permalink") or "Instagram"
     elif net == "threads":
         tok = os.getenv("THREADS_TOKEN", "").strip()
         js = _fb_check(requests.get(f"{THREADS_GRAPH}/me/threads", params={
-            "fields": "text,permalink", "limit": 10, "access_token": tok}, timeout=60).json())
+            "fields": "text,permalink", "limit": limit, "access_token": tok}, timeout=60).json())
         for m in js.get("data", []):
             if key in _key(m.get("text")):
                 return m.get("permalink") or "Threads"
@@ -1412,6 +1413,23 @@ def main() -> int:
             lim = requests.get(f"{THREADS_GRAPH}/me/threads_publishing_limit",
                                params={"fields": "quota_usage,reply_quota_usage,reply_config", "access_token": ttok}, timeout=30).json()
             log(f"Threads ліміти/відповіді: {lim}")
+        elif MODE == "outcheck":   # 15.12: чи бачить бот уже опубліковану листівку (захист від дублів при збої Meta).
+            # Нічого не публікує й не пише в Telegram – лише журнал. Дата – KARTKY_DATE або остання опублікована.
+            pub = [k for k, v in sorted(st.get("published", {}).items()) if v not in ("no-events", "cancelled")]
+            d = date.fromisoformat(forced) if forced else (date.fromisoformat(pub[-1]) if pub else today)
+            hours = int((datetime.now(KYIV) - datetime(d.year, d.month, d.day, tzinfo=KYIV)).total_seconds() // 3600) + 2
+            log(f"Перевірка «чи вже вийшло» для листівок {d.isoformat()} (вікно {hours} год, без публікації):")
+            for p in build_plan(d):
+                log(f"• {p['title']}")
+                for net in ("fb", "fby", "ig", "threads"):
+                    n = p["nets"].get(net)
+                    if not n or not n.get("text"):
+                        continue
+                    try:
+                        link = already_out(net, n, hours=hours, limit=50)
+                        log(f"   {NET_LABEL[net]}: {'ЗНАЙДЕНО – ' + link if link else 'НЕ ЗНАЙДЕНО'}")
+                    except Exception as e:  # noqa: BLE001 – лише текст помилки, без відповіді API (там токени)
+                        log(f"   {NET_LABEL[net]}: помилка перевірки – {str(e)[:200]}")
         elif MODE == "week":
             run_week(date.fromisoformat(forced) if forced else today)
         elif MODE == "check":   # лише перевірка у файл журналу, нічого в Telegram (для Claude)
