@@ -688,7 +688,9 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             pass
     # мінікарта-орієнтир у відео (24.11.2026, на пробу): контур Донеччини й Луганщини з рамкою «ми тут»;
     # у нижньому правому куті мапи, а якщо там ділянки змін – у нижньому лівому; якщо й там – без неї
-    if (vertical if inset is None else inset):
+    # 16.12.2026 (хвиля 21.12, п. 2): мінімапа – і на картках, і в сторіз, але лише на мапах зі змінами
+    # (тиха мапа і так показує всю Донеччину)
+    if ((vertical or (WAVE4 and vhead and bool(steps))) if inset is None else inset):
         try:
             iw, ih = 270, 200
             spots = [(ox + mw - iw - 14, top + mh - ih - 14), (ox + 14, top + mh - ih - 14)]
