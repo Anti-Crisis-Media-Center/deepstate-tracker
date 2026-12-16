@@ -17,7 +17,8 @@ from shapely.ops import unary_union
 
 # хвиля 2: єдина легенда на всіх картках і у відео (Юля 6.12); вмикається разом із tracker.WAVE2
 WAVE2 = os.getenv("WAVE2", "0") == "1"
-WAVE3 = os.getenv("WAVE3", "0") == "1"   # хвиля 14.12: спершу деокупація (рядок деокупації в шапці – першим)
+WAVE3 = os.getenv("WAVE3", "0") == "1"
+WAVE4 = os.getenv("WAVE4", "0") == "1"   # хвиля 21.12 (п. 7): сталі розміри шапки – цифра 52, заголовок 44, назви 40   # хвиля 14.12: спершу деокупація (рядок деокупації в шапці – першим)
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -185,6 +186,32 @@ def velvet(cover: Path, w: int, h: int):
     return Image.fromarray(np.clip(arr, 0, 255).astype("uint8"))
 
 
+INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 44, 58, 40   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
+
+
+def fit_near_line(d, title: str, width: int, size: int) -> str:
+    """16.12.2026 (хвиля 21.12, п. 7): «Поблизу: A · B · C та ще N на мапі» – завжди один рядок. Перша назва,
+    далі наступні, поки вміщаються разом із «та ще N на мапі»; не вміщається – назву не ставимо (N більшає).
+    Запасне – «та ще N» без «на мапі»."""
+    import re as _r
+    if not title.startswith("Поблизу: "):
+        return title
+    rest = title[len("Поблизу: "):]
+    m = _r.search(r" та ще (\d+) на мапі$", rest)
+    extra = int(m.group(1)) if m else 0
+    names = (rest[:m.start()] if m else rest).split(" · ")
+    f = _font("800", size)
+
+    def build(ns, n, tail=" на мапі"):
+        return "Поблизу: " + " · ".join(ns) + (f" та ще {n}{tail}" if n else "")
+    while len(names) > 1 and d.textlength(build(names, extra), font=f) > width:
+        names, extra = names[:-1], extra + 1
+    line = build(names, extra)
+    if d.textlength(line, font=f) > width and extra:
+        line = build(names, extra, "")
+    return line
+
+
 def _wrap_title(d, title: str, width: int, big: int, small: int, one_min: int = 46) -> tuple[list[str], int]:
     """«Поблизу: A · B · C · D · E» – якомога менше рядків (до 3), по « · »; у один рядок – не дрібніше 46 px."""
     head, rest = (title.split(": ", 1) if title.startswith("Поблизу: ") else ("", title))
@@ -332,6 +359,21 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     # 1.12.2026 (Юля): на картинках багато назв (місячний – 7) займали три рядки по 48 px – «огромні».
     # Тепер на картинках мінімум 30 px: такі назви стають у два рядки дрібніше; 1–4 назви – як було
     t_lines, t_size = _wrap_title(_md, title, _tw, 44 if vh else 48, 32 if vh else 30, one_min=32 if vh else 40)
+    i_lines, i_size = ([intro] if intro else []), 38
+    if WAVE4 and vh:
+        # 16.12.2026 (хвиля 21.12, п. 7, Юля 9.12): сталі розміри шапки на всіх платформах – цифра найбільша (52),
+        # заголовок більший, ніж був (44 замість 38), назви «Поблизу» – завжди одного розміру (40) і завжди в один рядок
+        vnum = vnum + 4
+        if title:
+            t_lines, t_size = [fit_near_line(_md, title, _tw, NEAR_SIZE)], NEAR_SIZE
+            if _md.textlength(t_lines[0], font=_font("800", NEAR_SIZE)) > _tw:   # запасне: дрібніше, але один рядок
+                while t_size > 30 and _md.textlength(t_lines[0], font=_font("800", t_size)) > _tw:
+                    t_size -= 2
+        if intro:
+            i_size = INTRO_SIZE
+            if _md.textlength(intro, font=_font("800", i_size)) > _tw and " на мапі " in intro:
+                a_, b_ = intro.split(" на мапі ", 1)   # «Донеччина й Луганщина» / «на мапі DeepState»
+                i_lines = [a_, "на мапі " + b_]
 
     # кадр: нова ділянка + ~18 км навколо, з урахуванням широти
     frame = frame_override if frame_override is not None else new
@@ -366,6 +408,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     elif vhead:
         # хвиля 2: як у відео, але без полів під інтерфейс – цифра зверху, під нею назви, далі мапа
         v_sub_y = 34 + (56 if intro else 0) + (50 if date_line else 0)   # «Донеччина на мапі DeepState» – першим рядком, як у відео
+        if WAVE4 and intro:   # більший заголовок (44), можливо у два рядки
+            v_sub_y = 34 + INTRO_STEP * len(i_lines) + (50 if date_line else 0)
         v_names_y = v_sub_y + vnum + 34
         if _two_rows(subtitle):
             v_names_y += vnum + 10
@@ -807,12 +851,21 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     lines, tsz = t_lines, t_size
     if intro and vhead and not vertical:   # хвиля 2 (Юля 5.12): заголовок, як у відео, – білим жирним
         # Юля 5.12: заголовок – підпис «що це», трохи менший; цифра й назви – однакові й головні
-        isz = 38
-        while isz > 30 and d.textlength(intro, font=_font("800", isz)) > mw:   # довгий заголовок – дрібніше
-            isz -= 2
-        d.text((ox, 34 + (38 - isz)), intro, font=_font("800", isz), fill=WHITE)
-        if date_line:   # період – окремим рядком над цифрою, нежирним
-            d.text((ox, 34 + 56 + 2), date_line, font=_font("500", 34), fill=WHITE)
+        if WAVE4:
+            for li_, il_ in enumerate(i_lines):
+                isz = i_size
+                while isz > 34 and d.textlength(il_, font=_font("800", isz)) > mw:
+                    isz -= 2
+                d.text((ox, 34 + li_ * INTRO_STEP), il_, font=_font("800", isz), fill=WHITE)
+            if date_line:
+                d.text((ox, 34 + INTRO_STEP * len(i_lines) + 2), date_line, font=_font("500", 34), fill=WHITE)
+        else:
+            isz = 38
+            while isz > 30 and d.textlength(intro, font=_font("800", isz)) > mw:   # довгий заголовок – дрібніше
+                isz -= 2
+            d.text((ox, 34 + (38 - isz)), intro, font=_font("800", isz), fill=WHITE)
+            if date_line:   # період – окремим рядком над цифрою, нежирним
+                d.text((ox, 34 + 56 + 2), date_line, font=_font("500", 34), fill=WHITE)
     if vertical and date_line:   # хвиля 2 (6.12): період під рядком «Донеччина на мапі DeepState», який домальовує відео
         d.text((ox, V_INTRO_Y + 58), date_line, font=_font("500", 34), fill=WHITE)   # як на картці: 58 px під заголовком
     ty0 = top - 200 if vertical else 60   # vertical: 300 – нижче верхніх ~285 px, що їх стрічка ховає
