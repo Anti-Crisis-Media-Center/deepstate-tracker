@@ -54,6 +54,7 @@ def fb_month(pid, ptok, a, b):
 
 
 def ig_month(ig, ptok, a, b):
+    b = min(b, a + timedelta(days=29))   # Instagram: не більше 30 днів за запит
     js = get(f"{G}/{ig}/insights", metric="reach", period="day", metric_type="total_value",
              since=ts(a), until=ts(b + timedelta(days=1)), access_token=ptok)
     for m in js.get("data", []):
@@ -62,7 +63,39 @@ def ig_month(ig, ptok, a, b):
     return f"помилка: {err(js)}"
 
 
+def extra():
+    tg = get(f"https://api.telegram.org/bot{os.getenv('TELEGRAM_BOT_TOKEN','')}/getChatMemberCount",
+             chat_id=os.getenv("TELEGRAM_CHAT_ID", "@acmc_ua") or "@acmc_ua").get("result")
+    print("Telegram підписники:", tg)
+    since = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    try:
+        import tiktok_api
+        st = tiktok_api.stats(since, print) or {}
+        by = {}
+        for v in st.get("posts", []):
+            m = datetime.fromtimestamp(v["created"], timezone.utc).strftime("%m")
+            by.setdefault(m, [0, 0])
+            by[m][0] += 1
+            by[m][1] += int(v.get("reach") or v.get("views") or 0)
+        print("TikTok підписники:", st.get("followers"), "| відео 2026 за місяцем публікації (к-сть, перегляди):", dict(sorted(by.items())))
+    except Exception as e:  # noqa: BLE001
+        print("TikTok:", e)
+    try:
+        import youtube_api
+        for ref in (os.getenv("YOUTUBE_CHANNELS") or "").split(","):
+            ch = youtube_api._channel(ref, print)
+            if ch:
+                print("YouTube", ref, "підписники:", ch["statistics"].get("subscriberCount"),
+                      "| усього переглядів каналу:", ch["statistics"].get("viewCount"))
+        print("YouTube відео 2026:", [(x.get("name"), x.get("views")) for x in youtube_api.summary(since, print)])
+    except Exception as e:  # noqa: BLE001
+        print("YouTube:", e)
+
+
 def main():
+    extra()
+    if os.getenv("EXTRA_ONLY"):
+        return
     if not TOK:
         print("немає FACEBOOK_PAGE_TOKEN")
         return
