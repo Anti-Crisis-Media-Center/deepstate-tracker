@@ -186,7 +186,42 @@ def velvet(cover: Path, w: int, h: int):
     return Image.fromarray(np.clip(arr, 0, 255).astype("uint8"))
 
 
-INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 44, 58, 40   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
+INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 44, 58, 38   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
+# 16.12.2026 (Юля): назви «Поблизу» – того ж розміру, що й «позначено окупованими» (38); акцент – лише жирністю.
+# Відстань між рядками шапки – однакова: від низу одного рядка до верху великих літер наступного – HEAD_GAP
+HEAD_GAP, HEAD_TOP, DATE_SIZE, REST_SIZE = 18, 34, 34, 38
+
+
+def _cap(size: int, w: str = "800") -> float:
+    """Висота великих літер (від базової лінії до верху «ДН»)."""
+    return -_font(w, size).getbbox("ДН", anchor="ls")[1]
+
+
+def _desc(size: int, w: str = "500") -> float:
+    """Глибина виносних елементів (у, р) нижче базової лінії."""
+    return _font(w, size).getbbox("уру", anchor="ls")[3]
+
+
+def head_baselines(i_lines: list, isz: int, date_line: bool, vnum: int, two_rows: bool, has_names: bool,
+                   nsz: int) -> dict:
+    """Базові лінії рядків шапки з однаковими проміжками: заголовок (1–2 рядки) → період → цифра(и) → «Поблизу»."""
+    out, prev_desc, y = {"intro": []}, None, HEAD_TOP
+
+    def nxt(cap_):
+        nonlocal y
+        y = (y + prev_desc + HEAD_GAP + cap_) if prev_desc is not None else (HEAD_TOP + cap_)
+        return y
+    for _ in i_lines:
+        out["intro"].append(nxt(_cap(isz))); prev_desc = _desc(isz, "800")
+    if date_line:
+        out["date"] = nxt(_cap(DATE_SIZE, "500")); prev_desc = _desc(DATE_SIZE)
+    out["num"] = [nxt(_cap(vnum))]; prev_desc = _desc(REST_SIZE)
+    if two_rows:
+        out["num"].append(nxt(_cap(vnum))); prev_desc = _desc(REST_SIZE)
+    if has_names:
+        out["names"] = nxt(_cap(nsz)); prev_desc = _desc(nsz)
+    out["bottom"] = y + prev_desc
+    return out
 
 
 def fit_near_line(d, title: str, width: int, size: int) -> str:
@@ -408,12 +443,18 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     elif vhead:
         # хвиля 2: як у відео, але без полів під інтерфейс – цифра зверху, під нею назви, далі мапа
         v_sub_y = 34 + (56 if intro else 0) + (50 if date_line else 0)   # «Донеччина на мапі DeepState» – першим рядком, як у відео
-        if WAVE4 and intro:   # більший заголовок (44), можливо у два рядки
-            v_sub_y = 34 + INTRO_STEP * len(i_lines) + (50 if date_line else 0)
         v_names_y = v_sub_y + vnum + 34
         if _two_rows(subtitle):
             v_names_y += vnum + 10
+        if WAVE4 and intro:   # більший заголовок (44), можливо у два рядки; рівні проміжки між рядками (Юля 16.12)
+            _hb = head_baselines(i_lines, i_size, bool(date_line), vnum, _two_rows(subtitle), bool(title), t_size)
+            v_sub_y = _hb["num"][0] - vnum              # цифра малюється на базовій лінії v_sub_y + vnum
+            num_step = (_hb["num"][1] - _hb["num"][0]) if len(_hb["num"]) > 1 else vnum + 10
+            if title:
+                v_names_y = _hb["names"] - _font("800", t_size).getmetrics()[0]   # текст малюється від лінії асценденту
         top = v_names_y + (len(t_lines) * (t_size + 10) if title else 0) + 34
+        if WAVE4 and intro:
+            top = int(_hb["bottom"]) + 34
         bottom = 125 + LEG_ROW * (len(leg_rows) - 1) if WAVE2 else 125
         mw, mh = size - 80, H - top - bottom
     else:
@@ -856,9 +897,9 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                 isz = i_size
                 while isz > 34 and d.textlength(il_, font=_font("800", isz)) > mw:
                     isz -= 2
-                d.text((ox, 34 + li_ * INTRO_STEP), il_, font=_font("800", isz), fill=WHITE)
+                d.text((ox, _hb["intro"][li_]), il_, font=_font("800", isz), fill=WHITE, anchor="ls")
             if date_line:
-                d.text((ox, 34 + INTRO_STEP * len(i_lines) + 2), date_line, font=_font("500", 34), fill=WHITE)
+                d.text((ox, _hb["date"]), date_line, font=_font("500", DATE_SIZE), fill=WHITE, anchor="ls")
         else:
             isz = 38
             while isz > 30 and d.textlength(intro, font=_font("800", isz)) > mw:   # довгий заголовок – дрібніше
@@ -936,7 +977,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:
             nb, rs = nb - 4, max(28, rs - 2)
         for ri, r_ in enumerate(rows_):
-            yb, xx = v_sub_y + vnum + ri * (vnum + 10), ox
+            yb, xx = v_sub_y + vnum + ri * (num_step if (WAVE4 and intro and vhead and not vertical) else (vnum + 10)), ox
             for t_, k_, col_ in r_:
                 d.text((xx, yb), t_, font=_fw(k_, nb, rs), fill=col_, anchor="ls")
                 xx += d.textlength(t_, font=_fw(k_, nb, rs))
