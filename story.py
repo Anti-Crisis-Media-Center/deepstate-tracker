@@ -69,8 +69,17 @@ def render_story_map(map_img: Path, date_label: str, out: Path,
     img.paste(mp, ((W - mw) // 2, my))
     fy = my + mp.height + 40
     d.line([(MARGIN, fy - 14), (W - MARGIN, fy - 14)], fill=(60, 74, 110), width=3)
-    d.text((MARGIN, fy + 4), footer, font=_font("500", 40), fill=WHITE)
-    d.text((MARGIN, fy + 58), handle, font=_font("800", 56), fill=WHITE)
+    if os.getenv("WAVE4", "0") == "1":
+        # хвиля 21.12 (Юля 9.12): заклик унизу – не більший за заголовок картки (41 × 1000/1080 ≈ 38 px):
+        # «щоранку о 8:00» 38 жирним (було 56 – перебивало заголовок), рядок над ним – 34; проміжок, як у шапці
+        f1, f2 = _font("500", 34), _font("800", 38)
+        b1 = fy + 4 - f1.getbbox("ДН", anchor="ls")[1]
+        b2 = b1 + f1.getbbox("уру", anchor="ls")[3] + 18 - f2.getbbox("ДН", anchor="ls")[1]
+        d.text((MARGIN, b1), footer, font=f1, fill=WHITE, anchor="ls")
+        d.text((MARGIN, b2), handle, font=f2, fill=WHITE, anchor="ls")
+    else:
+        d.text((MARGIN, fy + 4), footer, font=_font("500", 40), fill=WHITE)
+        d.text((MARGIN, fy + 58), handle, font=_font("800", 56), fill=WHITE)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, "JPEG", quality=92)
     return out

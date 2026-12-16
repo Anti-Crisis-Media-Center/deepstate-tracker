@@ -32,10 +32,17 @@ def _intro_layer(text: str):
     import change_map
     probe = ImageDraw.Draw(Image.new("L", (10, 10)))
     size = 38 if change_map.WAVE2 else 56   # хвиля 2 (Юля 6.12): як на картках – 38 px
+    if change_map.WAVE4:   # хвиля 21.12 (погоджено 16.12): як на картках – 44 px, на тій самій базовій лінії, що й решта шапки
+        size = change_map.INTRO_SIZE
     while size > 30 and probe.textlength(text, font=change_map._font("800", size)) > W - 80:
         size -= 2
     lay = Image.new("L", (W, size + 30), 0)
-    ImageDraw.Draw(lay).text((40, 4), text, font=change_map._font("800", size), fill=255)
+    if change_map.WAVE4:
+        base = change_map.head_baselines([text], change_map.INTRO_SIZE, False, 52, False, False, 38,
+                                         top=change_map.V_INTRO_Y)["intro"][0] - INTRO_Y
+        ImageDraw.Draw(lay).text((40, base), text, font=change_map._font("800", size), fill=255, anchor="ls")
+    else:
+        ImageDraw.Draw(lay).text((40, 4), text, font=change_map._font("800", size), fill=255)
     return lay
 
 

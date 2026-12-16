@@ -186,7 +186,7 @@ def velvet(cover: Path, w: int, h: int):
     return Image.fromarray(np.clip(arr, 0, 255).astype("uint8"))
 
 
-INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 44, 58, 38   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
+INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 41, 58, 38   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
 # 16.12.2026 (Юля): назви «Поблизу» – того ж розміру, що й «позначено окупованими» (38); акцент – лише жирністю.
 # Відстань між рядками шапки – однакова: від низу одного рядка до верху великих літер наступного – HEAD_GAP
 HEAD_GAP, HEAD_TOP, DATE_SIZE, REST_SIZE = 18, 34, 34, 38
@@ -203,13 +203,13 @@ def _desc(size: int, w: str = "500") -> float:
 
 
 def head_baselines(i_lines: list, isz: int, date_line: bool, vnum: int, two_rows: bool, has_names: bool,
-                   nsz: int) -> dict:
+                   nsz: int, top: int = HEAD_TOP) -> dict:
     """Базові лінії рядків шапки з однаковими проміжками: заголовок (1–2 рядки) → період → цифра(и) → «Поблизу»."""
-    out, prev_desc, y = {"intro": []}, None, HEAD_TOP
+    out, prev_desc, y = {"intro": []}, None, top
 
     def nxt(cap_):
         nonlocal y
-        y = (y + prev_desc + HEAD_GAP + cap_) if prev_desc is not None else (HEAD_TOP + cap_)
+        y = (y + prev_desc + HEAD_GAP + cap_) if prev_desc is not None else (top + cap_)
         return y
     for _ in i_lines:
         out["intro"].append(nxt(_cap(isz))); prev_desc = _desc(isz, "800")
@@ -438,6 +438,14 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             v_sub_y = V_INTRO_Y + 106 if date_line else V_INTRO_Y + 56
             v_names_y = v_sub_y + vnum + 34 + ((vnum + 10) if _two_rows(subtitle) else 0)
         top, bottom = max(640, v_names_y + len(t_lines) * (t_size + 10) + 20), 480
+        if WAVE4 and vhead and intro:   # хвиля 21.12: у відео – ті самі розміри й рівні проміжки, що на картках
+            _hb = head_baselines(i_lines, i_size, bool(date_line), (i_size if subtitle == "Без змін" else vnum), _two_rows(subtitle), bool(title), t_size,
+                                 top=V_INTRO_Y)
+            v_sub_y = _hb["num"][0] - vnum
+            num_step = (_hb["num"][1] - _hb["num"][0]) if len(_hb["num"]) > 1 else vnum + 10
+            if title:
+                v_names_y = _hb["names"] - _font("800", t_size).getmetrics()[0]
+            top = max(640, int(_hb["bottom"]) + 20)
         mw = size - 40 - 170   # YouTube: кнопки ширші за TikTok (~170 px), Reels і TikTok – ~145
         mh = H - top - bottom
     elif vhead:
@@ -447,7 +455,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         if _two_rows(subtitle):
             v_names_y += vnum + 10
         if WAVE4 and intro:   # більший заголовок (44), можливо у два рядки; рівні проміжки між рядками (Юля 16.12)
-            _hb = head_baselines(i_lines, i_size, bool(date_line), vnum, _two_rows(subtitle), bool(title), t_size)
+            _hb = head_baselines(i_lines, i_size, bool(date_line), (i_size if subtitle == "Без змін" else vnum), _two_rows(subtitle), bool(title), t_size)
             v_sub_y = _hb["num"][0] - vnum              # цифра малюється на базовій лінії v_sub_y + vnum
             num_step = (_hb["num"][1] - _hb["num"][0]) if len(_hb["num"]) > 1 else vnum + 10
             if title:
@@ -908,7 +916,10 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             if date_line:   # період – окремим рядком над цифрою, нежирним
                 d.text((ox, 34 + 56 + 2), date_line, font=_font("500", 34), fill=WHITE)
     if vertical and date_line:   # хвиля 2 (6.12): період під рядком «Донеччина на мапі DeepState», який домальовує відео
-        d.text((ox, V_INTRO_Y + 58), date_line, font=_font("500", 34), fill=WHITE)   # як на картці: 58 px під заголовком
+        if WAVE4 and vhead and intro:
+            d.text((ox, _hb["date"]), date_line, font=_font("500", DATE_SIZE), fill=WHITE, anchor="ls")
+        else:
+            d.text((ox, V_INTRO_Y + 58), date_line, font=_font("500", 34), fill=WHITE)   # як на картці: 58 px під заголовком
     ty0 = top - 200 if vertical else 60   # vertical: 300 – нижче верхніх ~285 px, що їх стрічка ховає
     if vertical and len(lines) > 2:
         ty0 -= 62 * (len(lines) - 2)
@@ -977,7 +988,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:
             nb, rs = nb - 4, max(28, rs - 2)
         for ri, r_ in enumerate(rows_):
-            yb, xx = v_sub_y + vnum + ri * (num_step if (WAVE4 and intro and vhead and not vertical) else (vnum + 10)), ox
+            yb, xx = v_sub_y + vnum + ri * (num_step if (WAVE4 and intro and vhead) else (vnum + 10)), ox
             for t_, k_, col_ in r_:
                 d.text((xx, yb), t_, font=_fw(k_, nb, rs), fill=col_, anchor="ls")
                 xx += d.textlength(t_, font=_fw(k_, nb, rs))
@@ -986,6 +997,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         # 27.11.2026 (Юля): «окупованими» / «деокупованими» – жирним (білим), щоб дрібний рядок читався
         toks = [t for t in _re2.split(r"(\d[\d,.]* км²|(?:де)?окупованими|^Без змін$)", subtitle) if t]
         nb, rs = vnum, 38
+        if WAVE4 and subtitle == "Без змін":   # Юля 16.12: «Без змін» – розміром як заголовок (41)
+            nb = INTRO_SIZE
         _ft = lambda t, nb_, rs_: (_font("800", nb_) if (t[0].isdigit() or t == "Без змін") else
                                    _font("800", rs_) if t.endswith("окупованими") else _font("500", rs_))
         while nb > 40 and sum(d.textlength(t, font=_ft(t, nb, rs)) for t in toks) > hw:
