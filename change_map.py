@@ -186,7 +186,7 @@ def velvet(cover: Path, w: int, h: int):
     return Image.fromarray(np.clip(arr, 0, 255).astype("uint8"))
 
 
-INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 41, 58, 38   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
+INTRO_SIZE, INTRO_STEP, NEAR_SIZE = 41, 58, 38   # 16.12: варіант «… · DeepState» (44 px) розглянули й відхилили   # хвиля 21.12: заголовок, крок рядка заголовка, назви «Поблизу»
 # 16.12.2026 (Юля): назви «Поблизу» – того ж розміру, що й «позначено окупованими» (38); акцент – лише жирністю.
 # Відстань між рядками шапки – однакова: від низу одного рядка до верху великих літер наступного – HEAD_GAP
 HEAD_GAP, HEAD_TOP, DATE_SIZE, REST_SIZE = 18, 34, 34, 38
@@ -200,6 +200,16 @@ def _cap(size: int, w: str = "800") -> float:
 def _desc(size: int, w: str = "500") -> float:
     """Глибина виносних елементів (у, р) нижче базової лінії."""
     return _font(w, size).getbbox("уру", anchor="ls")[3]
+
+
+def _quiet_sub_y(hb: dict, hb_fix: dict, subtitle: str, title: str, isz: int, vnum: int, cur: float) -> float:
+    """«Без змін» – посередині місця, яке в день змін займають цифра й «Поблизу» (шапка однакової висоти)."""
+    if subtitle != "Без змін" or title:
+        return cur
+    slot_top = (hb["date"] + _desc(DATE_SIZE)) if "date" in hb else (hb["intro"][-1] + _desc(isz, "800"))
+    cap = _cap(isz)
+    base = slot_top + (hb_fix["bottom"] - slot_top + cap) / 2
+    return base - vnum
 
 
 def head_baselines(i_lines: list, isz: int, date_line: bool, vnum: int, two_rows: bool, has_names: bool,
@@ -445,7 +455,10 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             num_step = (_hb["num"][1] - _hb["num"][0]) if len(_hb["num"]) > 1 else vnum + 10
             if title:
                 v_names_y = _hb["names"] - _font("800", t_size).getmetrics()[0]
-            top = max(640, int(_hb["bottom"]) + 20)
+            _hb_fix = head_baselines(i_lines, i_size, bool(date_line), vnum, _two_rows(subtitle), True, NEAR_SIZE,
+                                     top=V_INTRO_Y)
+            v_sub_y = _quiet_sub_y(_hb, _hb_fix, subtitle, title, i_size, vnum, v_sub_y)
+            top = max(640, int(max(_hb["bottom"], _hb_fix["bottom"])) + 20)
         mw = size - 40 - 170   # YouTube: кнопки ширші за TikTok (~170 px), Reels і TikTok – ~145
         mh = H - top - bottom
     elif vhead:
@@ -462,8 +475,14 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                 v_names_y = _hb["names"] - _font("800", t_size).getmetrics()[0]   # текст малюється від лінії асценденту
         top = v_names_y + (len(t_lines) * (t_size + 10) if title else 0) + 34
         if WAVE4 and intro:
-            top = int(_hb["bottom"]) + 34
+            # 16.12.2026 (Юля): шапка завжди заввишки як у день змін (4 рядки) – мапа однакового розміру й на тому
+            # самому місці в тихі дні й дні змін (сторіз поруч не «стрибають»); «Без змін» – посередині вільного місця
+            _hb_fix = head_baselines(i_lines, i_size, bool(date_line), vnum, _two_rows(subtitle), True, NEAR_SIZE)
+            v_sub_y = _quiet_sub_y(_hb, _hb_fix, subtitle, title, i_size, vnum, v_sub_y)
+            top = int(max(_hb["bottom"], _hb_fix["bottom"])) + 34
         bottom = 125 + LEG_ROW * (len(leg_rows) - 1) if WAVE2 else 125
+        if WAVE4 and intro:   # 16.12: під легенду завжди 2 рядки – мапа однакова і вгорі, і внизу
+            bottom = 125 + LEG_ROW * max(1, len(leg_rows) - 1)
         mw, mh = size - 80, H - top - bottom
     else:
         # 4:5 і квадрат: мапа на всю ширину (1000 px), висота – усе, що лишається під заголовком і над легендою
@@ -1081,6 +1100,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     total = w1 + 14 + bar + 14 + w2
     sx = ox + mw - total
     sy2 = min(ly + 46, H - 40)
+    if WAVE4 and intro and vhead and not vertical:   # підпис джерела й масштаб – завжди на тому самому місці внизу
+        sy2 = max(sy2, H - 57)
     foot = "За даними DeepStateMap · АКМЦ"
     ff = _font("500", 26)
     fw = d.textlength(foot, font=ff)
