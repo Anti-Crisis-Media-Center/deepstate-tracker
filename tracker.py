@@ -3330,6 +3330,130 @@ def refresh_state(current_path):
         return None
 
 
+# ============================ ЧЕРНЕТКА 7:30 (хвиля 21.12, п. 1) ============================
+DRAFT_ONLY = os.getenv("DRAFT_ONLY") == "1"
+DRAFT_MINUTE = int(os.getenv("DRAFT_MINUTE", "30"))   # чернетка о 7:30 (за пів години до публікації)
+DRAFT_FILE = DATA / "draft_state.json"
+DS_STOP = "ds_stop"
+
+
+def _poll_buttons(token: str, prefix: str) -> list[dict]:
+    """Натискання кнопок «prefix:…» у боті. Підтверджуємо (offset) лише свої натискання, що йдуть поспіль від
+    початку черги, – чужі (листівки, «kartky_stop») лишаються в черзі для свого бота. Без вебхука."""
+    try:
+        if tg("getWebhookInfo", token, {}).get("result", {}).get("url"):
+            log("Кнопки недоступні (у бота вебхук).")
+            return []
+        upd = tg("getUpdates", token, {"timeout": 0, "allowed_updates": json.dumps(["callback_query"])}).get("result", [])
+    except Exception as e:  # noqa: BLE001
+        log(f"getUpdates: {e}")
+        return []
+    mine, ack = [], None
+    for u in upd:
+        data_ = ((u.get("callback_query") or {}).get("data") or "")
+        if data_.startswith(prefix + ":"):
+            mine.append(u["callback_query"])
+            if ack is None or ack == u["update_id"]:
+                ack = u["update_id"] + 1
+        elif ack is None:
+            ack = -1   # перше в черзі – чуже: нічого не підтверджуємо
+    if ack and ack > 0:
+        try:
+            tg("getUpdates", token, {"offset": ack, "timeout": 0})
+        except Exception:  # noqa: BLE001
+            pass
+    return mine
+
+
+def draft_stop_by(today: str) -> str | None:
+    """Хто натиснув «⛔ Не публікувати» під сьогоднішньою чернеткою (ім'я) або None."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        return None
+    st = load_json(DRAFT_FILE) if DRAFT_FILE.exists() else {}
+    if st.get("date") == today and st.get("stopped_by"):
+        return st["stopped_by"]
+    for cq in _poll_buttons(token, DS_STOP):
+        msg = cq.get("message") or {}
+        if cq.get("data") != f"{DS_STOP}:{today}" or str((msg.get("chat") or {}).get("id")) != chat_id:
+            continue
+        who = (cq.get("from") or {}).get("first_name") or "хтось"
+        st = {**st, "date": today, "stopped_by": who, "stopped_at": datetime.now(KYIV).isoformat(timespec="minutes")}
+        save_json(DRAFT_FILE, st)
+        try:
+            tg("answerCallbackQuery", token, {"callback_query_id": cq["id"], "text": "Прийнято: о 8:00 не публікую"})
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            tg("editMessageReplyMarkup", token, {"chat_id": chat_id, "message_id": msg["message_id"],
+                                                 "reply_markup": json.dumps({"inline_keyboard": []})})
+            tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TESTS,
+                                      "reply_to_message_id": msg["message_id"],
+                                      "text": f"⛔ Притримано ({who}): о 8:00 добовий DeepState не вийде ніде."})
+        except Exception:  # noqa: BLE001
+            pass
+        log(f"Чернетка: «Не публікувати» натиснуто ({who})")
+        return who
+    return None
+
+
+def send_draft(today: str, text: str, image: Path, extra_images, warn: list[str], deepstate_id) -> None:
+    """16.12.2026 (хвиля 21.12, п. 1): о 7:30 – текст Telegram, мапа й звірки в гілку «DeepState» з кнопкою.
+    Без AI: людина дивиться й, якщо щось не так, натискає «⛔ Не публікувати»."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+    save_json(DRAFT_FILE, {"date": today, "deepstate_id": deepstate_id, "text": text})
+    if DRY_RUN or not token or not chat_id:
+        log("Чернетка (не надсилаю – тестовий запуск або немає ключа):\n" + text)
+        return
+    publish(text, image, silent=True, extra_images=extra_images, chat_id=chat_id, thread_id=THREAD_TESTS)
+    note = ("📝 Чернетка: так о 8:00 вийде добовий DeepState (Telegram, далі – Threads, сторіз і FB).\n"
+            + ("⚠️ Звірка з повідомленнями DeepState:\n• " + "\n• ".join(warn) + "\n" if warn else "✅ Звірка: зауважень немає.\n")
+            + "О 8:00 бот ще раз візьме мапу: якщо DeepState її оновить – вийде свіжа, бот напише про це.\n"
+              "Щось не так – натисніть кнопку до 8:00.")
+    tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TESTS, "text": note,
+                              "reply_markup": json.dumps({"inline_keyboard": [[
+                                  {"text": "⛔ Не публікувати", "callback_data": f"{DS_STOP}:{today}"}]]})})
+
+
+def draft_note(text_: str) -> None:
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+    log(text_)
+    if DRY_RUN or not token or not chat_id:
+        return
+    try:
+        tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TESTS, "text": text_})
+    except Exception as e:  # noqa: BLE001
+        log(f"Чернетка: не вдалося надіслати примітку – {e}")
+
+
+def run_draft_subprocess() -> None:
+    """Чернетка рахується окремим запуском того самого бота (DRAFT_ONLY): стан і історію він не зберігає."""
+    import subprocess
+    import sys
+    env = {**os.environ, "DRAFT_ONLY": "1", "FORCE_RUN": "1"}
+    try:
+        subprocess.run([sys.executable, str(Path(__file__).resolve())], env=env, timeout=25 * 60, check=False)
+    except Exception as e:  # noqa: BLE001
+        log(f"Чернетка не вдалася: {e}")
+
+
+def wait_with_draft(publish_at: datetime) -> None:
+    """Очікування до 8:00 з чернеткою о 7:30 і перевіркою кнопки кожні 20 с (щоб натискання підтверджувалося одразу)."""
+    draft_at = publish_at - timedelta(minutes=60 - DRAFT_MINUTE)
+    now = datetime.now(KYIV)
+    if now < draft_at:
+        time.sleep((draft_at - now).total_seconds())
+    if datetime.now(KYIV) < publish_at - timedelta(minutes=5):
+        run_draft_subprocess()
+    today = publish_at.strftime("%Y-%m-%d")
+    while (left := (publish_at - datetime.now(KYIV)).total_seconds()) > 0:
+        draft_stop_by(today)
+        time.sleep(min(20, left))
+
+
 def main() -> int:
     now = datetime.fromisoformat(os.environ["NOW"]).astimezone(KYIV) if os.getenv("NOW") else datetime.now(KYIV)
     today = now.strftime("%Y-%m-%d")
@@ -3367,7 +3491,10 @@ def main() -> int:
             log(f"Зараз {now:%H:%M:%S}. Чекаю до {publish_at:%H:%M} за Києвом, щоб опублікувати вчасно…")
             hc_ping()   # «бот на місці» – тривога Healthchecks приходить ДО 8:00, якщо жоден ранковий запуск не стартував (Юля 4.12)
             if not os.getenv("NOW"):          # у тестах не чекаємо
-                time.sleep(wait)
+                if WAVE4 and not DRY_RUN:       # хвиля 21.12: чернетка о 7:30 з кнопкою «⛔ Не публікувати»
+                    wait_with_draft(publish_at)
+                else:
+                    time.sleep(wait)
                 now = datetime.now(KYIV)
             else:
                 now = publish_at
@@ -3467,6 +3594,15 @@ def main() -> int:
     text = build_text(period, results, grey, None, tg_names)   # повідомлення DeepState – лише в історію (звірка – з 3.12.2026, внутрішня)
 
     # Зберігаємо стан ДО публікації: якщо Telegram впаде, дані не загубляться
+    if DRAFT_ONLY:   # чернетка 7:30: лише мапа й текст у гілку, без збереження стану й історії
+        (DATA / "map_day_story.jpg").unlink(missing_ok=True)
+        d_map = make_change_map("day", [today], {k: results[k]["newly_km2"] - results[k]["deocc_km2"] for k in OBLASTS},
+                                {k: results[k]["newly_places"] + results[k]["deocc_places"] for k in OBLASTS}, "map_day.jpg",
+                                totals={k: (results[k]["newly_km2"], results[k]["deocc_km2"]) for k in OBLASTS})
+        if WAVE2 and not d_map and all(not results[k]["newly_km2"] and not results[k]["deocc_km2"] for k in OBLASTS):
+            d_map = quiet_day_map(today)
+        send_draft(today, text, _tg_image(d_map) or COVER_IMAGE, EXTRA_MAPS.get(d_map), cc_warn, deepstate.get("id"))
+        return 0
     if current_state and current_state["date"] < today:
         save_json(base_path, current_state)
     save_json(current_path, new_state)
@@ -3528,6 +3664,22 @@ def main() -> int:
         run_summaries(now, new_state, lambda: save_json(current_path, new_state))
         save_json(current_path, new_state)
         return 0
+    if WAVE4 and not DRY_RUN and not force:
+        who = draft_stop_by(today)
+        if who:   # хвиля 21.12: під чернеткою натиснули «⛔ Не публікувати» – добовий не виходить ніде
+            log(f"Добовий допис притримано ({who}) – не публікую.")
+            new_state["published"] = True   # щоб запасні запуски не публікували його самі
+            new_state["held_for_review"] = True
+            new_state["held_by"] = who
+            save_json(current_path, new_state)
+            hc_ping()
+            run_summaries(now, new_state, lambda: save_json(current_path, new_state))
+            save_json(current_path, new_state)
+            return 0
+        dr = load_json(DRAFT_FILE) if DRAFT_FILE.exists() else {}
+        if dr.get("date") == today and dr.get("text") and dr.get("text") != text:
+            draft_note("🔄 О 8:00 DeepState уже оновив мапу – текст відрізняється від чернетки 7:30. "
+                       "Публікую свіжий (нижче в Telegram-каналі).")
     publish(text, _tg_image(day_map) or COVER_IMAGE, silent=True, extra_images=EXTRA_MAPS.get(day_map))
     # Позначаємо «опубліковано» одразу після Telegram: якщо далі щось впаде,
     # запасний запуск не повторить пост ще раз.

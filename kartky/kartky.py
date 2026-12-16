@@ -612,7 +612,17 @@ def poll(st: dict) -> None:
         return
     if not upd:
         return
-    tg("getUpdates", {"offset": upd[-1]["update_id"] + 1, "timeout": 0})
+    # 16.12.2026: той самий бот з хвилі 21.12 приймає й кнопку чернетки DeepState («ds_stop»). Підтверджуємо лише
+    # свої натискання, що йдуть поспіль від початку черги, – чужі лишаються для DeepState (інакше губилися б)
+    ack = None
+    for u in upd:
+        if ((u.get("callback_query") or {}).get("data") or "").startswith("kartky_stop:"):
+            if ack is None or ack == u["update_id"]:
+                ack = u["update_id"] + 1
+        elif ack is None:
+            ack = -1
+    if ack and ack > 0:
+        tg("getUpdates", {"offset": ack, "timeout": 0})
     for u in upd:
         cq = u.get("callback_query") or {}
         m = re.match(r"kartky_stop:(\d{4}-\d{2}-\d{2})$", cq.get("data", ""))

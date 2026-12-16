@@ -219,6 +219,10 @@ def main() -> None:
         T.WAVE3 = CM.WAVE3 = True
         import story as ST
         ST.STORY_FEED_SHIFT = 35   # п. 1а: STORY_FEED_SAFE (вмикаємо 13.12 разом із хвилею)
+    if req.get("wave4"):   # 16.12: прев'ю хвилі 21.12 (шапка, мінімапа, Reels ≤400, одна сума, чернетка 7:30)
+        os.environ["WAVE4"] = "1"
+        T.WAVE4 = CM.WAVE4 = True
+        import video as VD   # noqa: F401 – читає change_map.WAVE4
     if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
         T.THREAD_TIKTOK = T.THREAD_TESTS
     today = date.today().isoformat()
@@ -236,6 +240,17 @@ def main() -> None:
                 continue
             if kind == "pics":
                 pics(item)
+                continue
+            if kind == "draft":   # 16.12: справжня чернетка з кнопкою «⛔ Не публікувати» (нічого не публікує)
+                import subprocess
+                say("🧪 Чернетка 7:30 – так вона виглядатиме щоранку (кнопку можна натиснути для перевірки):")
+                env = {**os.environ, "DRAFT_ONLY": "1", "FORCE_RUN": "1", "WAVE2": "1", "WAVE3": "1", "WAVE4": "1"}
+                env.pop("DRY_RUN", None)
+                subprocess.run([sys.executable, str(Path(T.__file__).resolve())], env=env, timeout=1500, check=False)
+                continue
+            if kind == "draftcheck":   # 16.12: чи бачить бот натискання кнопки (як о 8:00)
+                who = T.draft_stop_by(today)
+                say(f"🧪 Перевірка кнопки: {'натиснуто – ' + who + '. О 8:00 бот нічого б не опублікував.' if who else 'натискань немає – о 8:00 допис вийшов би як звичайно.'}")
                 continue
             os.environ.pop("NO_VIDEO_FRAMES", None)   # 6.12: після «pics» кадри «до змін» мають малюватися знову
             say(f"🧪 {'Тижневе' if kind == 'week' else 'Місячне'} відео: {d0} – {d1}")
