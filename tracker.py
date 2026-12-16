@@ -2409,31 +2409,41 @@ REELS_SHORT_CTA = "Щоранку о 8:00 – подробиці в Telegram, п
 
 def fit_reels_caption(text: str, tags: str, limit: int = REELS_MAX) -> str:
     """16.12.2026 (хвиля 21.12, п. 8): підпис Reels не довший за limit. Скорочуємо по черзі, поки не вміститься:
-    1) коротший заклик у Telegram; 2) без « | мапа DeepState» у першому рядку (джерело – у рядку
-    «За даними DeepStateMap» і в хештегах); 3) з кінця прибираємо назви населених пунктів у тексті (не менше
-    однієї в кожному переліку). Хештеги, тему першим рядком і «За даними DeepStateMap» не чіпаємо
-    (15.12: набір хештегів від публікації прибрав банер на білій)."""
+    1) коротший заклик у Telegram; 2) «Найближчі населені пункти:» → «Поблизу:»; 3) прибираємо з кінця назви, яких
+    немає в хештегах; 4) «Луганщина: без змін.»; 5) «DeepState позначив …» → «позначено …»; 6) з кінця – решту назв
+    (не менше однієї в кожному переліку). НЕ чіпаємо: хештеги (15.12: набір хештегів від публікації прибрав банер
+    на білій), тему першим рядком разом із « | мапа DeepState» (Юля 16.12), «За даними DeepStateMap»."""
     if len(text) <= limit:
         return text
     for long_cta in (FB_WHITE_CTA, FB_YELLOW_CTA):
         text = text.replace(long_cta, REELS_SHORT_CTA)
     if len(text) > limit:
-        head, _, rest = text.partition("\n")
-        text = head.replace(" | мапа DeepState", "") + ("\n" + rest if rest else "")
-    if len(text) > limit:
         text = text.replace("Найближчі населені пункти: ", "Поблизу: ")
     body, sep, tail = text.rpartition(tags) if tags and tags in text else (text, "", "")
     pat = re.compile(r"((?:[Пп]облизу: |Найближчі населені пункти: |\); ))([^\n(;]+?)(?=( \(|\.?\n|\.?$))")
-    while len(body + sep + tail) > limit:
-        lists = [m for m in pat.finditer(body) if "," in m.group(2)]
-        if not lists:
-            break
-        m = max(lists, key=lambda m_: len(m_.group(2)))   # найдовший перелік – першим
-        names = [n.strip() for n in m.group(2).split(",")]
-        tagged = {t.lstrip("#") for t in tags.split()}
-        drop = next((i for i in range(len(names) - 1, 0, -1) if re.sub(r"[\s'’ʼ-]", "", names[i]) not in tagged),
-                    len(names) - 1)   # спершу ті, яких немає в хештегах
-        body = body[:m.start(2)] + ", ".join(names[:drop] + names[drop + 1:]) + body[m.end(2):]
+    tagged = {t.lstrip("#") for t in tags.split()}
+
+    def trim(only_untagged: bool) -> None:
+        nonlocal body
+        while len(body + sep + tail) > limit:
+            best = None
+            for m in pat.finditer(body):
+                names = [n.strip() for n in m.group(2).split(",")]
+                cand = [i for i in range(len(names) - 1, 0, -1)
+                        if not only_untagged or re.sub(r"[\s'’ʼ-]", "", names[i]) not in tagged]
+                if cand and (best is None or len(m.group(2)) > len(best[0].group(2))):
+                    best = (m, names, cand[0])
+            if not best:
+                return
+            m, names, drop = best
+            body = body[:m.start(2)] + ", ".join(names[:drop] + names[drop + 1:]) + body[m.end(2):]
+    trim(True)
+    if len(body + sep + tail) > limit:   # Луганщина лишається, коротше
+        body = re.sub(r"Луганщина: за (?:тиждень|місяць) без змін\.|На Луганщині змін немає\.", "Луганщина: без змін.", body)
+    if len(body + sep + tail) > limit:   # DeepState – і так у темі, «За даними DeepStateMap» і хештегах
+        body = body.replace("DeepState позначив деокупованими", "позначено деокупованими").replace(
+            "DeepState позначив окупованими", "позначено окупованими")
+    trim(False)
     return body + sep + tail
 
 

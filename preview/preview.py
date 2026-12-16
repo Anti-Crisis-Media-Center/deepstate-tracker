@@ -231,6 +231,8 @@ def main() -> None:
         kind = item["kind"]
         d1 = item.get("to") or today
         d0 = item.get("from") or (date.fromisoformat(d1) - timedelta(days=7 if kind == "week" else 30)).isoformat()
+        if kind != "pics":   # 16.12: після «pics» кадри «до змін» (поетапне світіння у відео) мають малюватися знову
+            os.environ.pop("NO_VIDEO_FRAMES", None)
         try:
             if kind == "day":
                 day(item)

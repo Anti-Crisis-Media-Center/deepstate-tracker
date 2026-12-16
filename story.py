@@ -73,7 +73,7 @@ def render_story_map(map_img: Path, date_label: str, out: Path,
         # хвиля 21.12 (Юля 9.12): заклик унизу – не більший за заголовок картки (41 × 1000/1080 ≈ 38 px):
         # «щоранку о 8:00» 38 жирним (було 56 – перебивало заголовок), рядок над ним – 34; проміжок, як у шапці
         f1, f2 = _font("500", 34), _font("800", 38)
-        b1 = fy + 4 - f1.getbbox("ДН", anchor="ls")[1]
+        b1 = fy + 26 - f1.getbbox("ДН", anchor="ls")[1]   # 16.12 (Юля): більше місця під лінією – не «нависає»
         b2 = b1 + f1.getbbox("уру", anchor="ls")[3] + 18 - f2.getbbox("ДН", anchor="ls")[1]
         d.text((MARGIN, b1), footer, font=f1, fill=WHITE, anchor="ls")
         d.text((MARGIN, b2), handle, font=f2, fill=WHITE, anchor="ls")

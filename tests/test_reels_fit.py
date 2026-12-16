@@ -20,7 +20,8 @@ def test_long_caption_fits_and_keeps_tags(monkeypatch):
     out = T.fit_reels_caption(text, tags)
     assert len(out) <= 400
     assert out.endswith(tags)
-    assert "За даними DeepStateMap." in out and "Луганщині" in out
+    assert "За даними DeepStateMap." in out and "Луганщин" in out
+    assert "| мапа DeepState" in out.split("\n")[0]
     assert "Костянтинівка (окупація)" in out or "Костянтинівка," in out   # назва з хештегу лишається
 
 
