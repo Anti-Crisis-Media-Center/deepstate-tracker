@@ -1943,6 +1943,7 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
 
 
 WAVE2 = os.getenv("WAVE2", "0") == "1"   # хвиля 2: вмикаємо після погодження Юлею прев'ю (5.12.2026)
+WAVE4 = os.getenv("WAVE4", "0") == "1"   # хвиля 21.12 (прев'ю 17.12): підписи Reels ≤400, одна сума, шапка, мінімапа, чернетка 7:30
 WAVE3 = os.getenv("WAVE3", "0") == "1"   # хвиля 14.12 (прев'ю 10.12): сторіз мапою, спершу деокупація, назви лише з деокупованого, хештеги Reels
 
 
@@ -2392,9 +2393,48 @@ def reels_texts_for(kind: str, rows: list[dict], label: str | None, fb_text: str
     loc = "📍 Розташування: Донецька область"
     pl = f"📋 Додати в список відтворення: «{REELS_PLAYLIST}»"
     ig = "\n\n".join([topic, body(fb_text).replace(FB_WHITE_CTA, SUB_CTA_IG).replace(f"\n\n{SOURCE_LINE}", ""), tags])
-    return {"instagram": ig, "white": "\n\n".join([topic, body(fb_text), tags]),
-            "yellow": "\n\n".join([topic, body(yellow), tags]), "yellow_manual": yellow_manual,
+    white, yel = "\n\n".join([topic, body(fb_text), tags]), "\n\n".join([topic, body(yellow), tags])
+    if WAVE4:   # 9.12 (п. 8, порада FB «Скоротіть субтитри»): кожен підпис Reels – до 400 знаків, хештеги не чіпаємо
+        if kind == "month":
+            ig = ig.replace(SUB_CTA_IG, SUB_CTA_IG.replace("щотижня", "щомісяця"))
+        ig, white, yel = (fit_reels_caption(t, tags) for t in (ig, white, yel))
+    return {"instagram": ig, "white": white,
+            "yellow": yel, "yellow_manual": yellow_manual,
             "notes": {"instagram": [loc], "white": [loc, pl], "yellow": [loc, pl]}}
+
+
+REELS_MAX = 400
+REELS_SHORT_CTA = "Щоранку о 8:00 – подробиці в Telegram, посилання в коментарі 👇"
+
+
+def fit_reels_caption(text: str, tags: str, limit: int = REELS_MAX) -> str:
+    """16.12.2026 (хвиля 21.12, п. 8): підпис Reels не довший за limit. Скорочуємо по черзі, поки не вміститься:
+    1) коротший заклик у Telegram; 2) без « | мапа DeepState» у першому рядку (джерело – у рядку
+    «За даними DeepStateMap» і в хештегах); 3) з кінця прибираємо назви населених пунктів у тексті (не менше
+    однієї в кожному переліку). Хештеги, тему першим рядком і «За даними DeepStateMap» не чіпаємо
+    (15.12: набір хештегів від публікації прибрав банер на білій)."""
+    if len(text) <= limit:
+        return text
+    for long_cta in (FB_WHITE_CTA, FB_YELLOW_CTA):
+        text = text.replace(long_cta, REELS_SHORT_CTA)
+    if len(text) > limit:
+        head, _, rest = text.partition("\n")
+        text = head.replace(" | мапа DeepState", "") + ("\n" + rest if rest else "")
+    if len(text) > limit:
+        text = text.replace("Найближчі населені пункти: ", "Поблизу: ")
+    body, sep, tail = text.rpartition(tags) if tags and tags in text else (text, "", "")
+    pat = re.compile(r"((?:[Пп]облизу: |Найближчі населені пункти: |\); ))([^\n(;]+?)(?=( \(|\.?\n|\.?$))")
+    while len(body + sep + tail) > limit:
+        lists = [m for m in pat.finditer(body) if "," in m.group(2)]
+        if not lists:
+            break
+        m = max(lists, key=lambda m_: len(m_.group(2)))   # найдовший перелік – першим
+        names = [n.strip() for n in m.group(2).split(",")]
+        tagged = {t.lstrip("#") for t in tags.split()}
+        drop = next((i for i in range(len(names) - 1, 0, -1) if re.sub(r"[\s'’ʼ-]", "", names[i]) not in tagged),
+                    len(names) - 1)   # спершу ті, яких немає в хештегах
+        body = body[:m.start(2)] + ", ".join(names[:drop] + names[drop + 1:]) + body[m.end(2):]
+    return body + sep + tail
 
 
 def tiktok_caption(kind: str, rows: list[dict], date_label: str) -> tuple[str, list[str], list[str]]:
@@ -2980,6 +3020,49 @@ def _split_files(dates: list[str], key: str, group, tag: str) -> list[Path]:
 MAP_OBLAST: dict = {}   # шлях мапи → область (для рядка «Донеччина/Луганщина на мапі DeepState» у відео)
 
 
+def _apportion(values: list[float], total: float) -> list[float] | None:
+    """Округлює частини до сотих так, щоб їхня сума точно дорівнювала total (метод найбільших залишків).
+    None – якщо частини в сумі помітно (≥0,05 км²) розходяться з total: тоді нічого не підганяємо."""
+    if abs(sum(values) - total) >= 0.05:
+        return None
+    units = [v * 100 for v in values]
+    base = [int(u // 1) for u in units]
+    need = round(total * 100) - sum(base)
+    order = sorted(range(len(values)), key=lambda j: units[j] - base[j], reverse=True)
+    if not 0 <= need <= len(values):
+        return None
+    for j in order[:need]:
+        base[j] += 1
+    return [b / 100 for b in base]
+
+
+def _apportion_groups(kind: str, dates: list[str], groups: list, totals: dict | None) -> dict:
+    """16.12.2026 (хвиля 21.12, п. 9): цифри на кількох мапах однієї області в сумі = цифра в тексті.
+    14.12: у тексті 6,98 км² (уся область), на мапах 3,55 + 3,42 = 6,97 – кожну частину округлювали окремо.
+    Повертає {номер групи: breakdown з підігнаними цифрами}."""
+    import change_map
+    out = {}
+    for key in OBLASTS:
+        idx = [i for i, (k, g) in enumerate(groups) if k == key and g is not None]
+        if len(idx) < 2:
+            continue
+        parts = {i: change_map.breakdown(_split_files(dates, key, groups[i][1], f"g{i + 1}"), key) for i in idx}
+        if totals and key in totals:
+            target = {"occupied": totals[key][0], "deoccupied": totals[key][1]}
+        else:
+            whole = change_map.breakdown([CHANGES_DIR / f"{d}.geojson" for d in dates], key)
+            target = {f: round(whole[f], 2) for f in ("occupied", "deoccupied")}
+        for f in ("occupied", "deoccupied"):
+            fit = _apportion([parts[i][f] for i in idx], target[f])
+            if fit is None:
+                log(f"Одна сума: {key}/{f} – частини {[round(parts[i][f], 2) for i in idx]} ≠ {target[f]}, не підганяю")
+                continue
+            for i, v in zip(idx, fit):
+                parts[i] = {**parts[i], f: v}
+        out.update(parts)
+    return out
+
+
 def make_change_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: dict, out_name: str,
                     areas: list[str] | None = None, totals: dict | None = None) -> Path | None:
     """Мапа змін; якщо змінились обидві області або ділянки далеко одна від одної – дві мапи окремими
@@ -2991,6 +3074,7 @@ def make_change_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places
     import change_map
     pn_all = {k: place_names(dates, k) for k in OBLASTS}
     paths = []
+    fixed = _apportion_groups(kind, dates, groups, totals) if WAVE4 else {}
     for i, (key, grp) in enumerate(groups):
         name_i = out_name if i == 0 else out_name.replace(".jpg", f"_{i + 1}.jpg")
         if grp is None:
@@ -2999,7 +3083,7 @@ def make_change_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places
                                video=True)
         else:
             files = _split_files(dates, key, grp, f"g{i + 1}")
-            bd = change_map.breakdown(files, key)
+            bd = fixed.get(i) or change_map.breakdown(files, key)
             net = round(bd["occupied"] - bd["deoccupied"], 2)
             # назви цієї групи – ті з загального списку, чий населений пункт поруч із її ділянками
             if _ALL_POINTS is None:
@@ -3518,6 +3602,19 @@ def main() -> int:
 THREADS_SNAP = DATA / "threads_posts_24h.csv"
 THREADS_SNAP_COLS = ["snap_at", "kind", "post_date", "post_id", "published_at", "hours", "views", "likes", "replies",
                      "reposts", "quotes", "shares", "account_profile_views", "followers", "followers_delta"]
+# 16.12.2026 (Юля, хвиля 21.12, п. 10): у стовпчику – перегляди ВСЬОГО акаунта за той самий час, а не відвідування
+# профілю (їх API для допису не дає). З хвилею 21.12 – чесна назва; старий заголовок у файлі перейменовуємо, рядки лишаються
+SNAP_ACC_COL = "account_views" if WAVE4 else "account_profile_views"
+if WAVE4:
+    THREADS_SNAP_COLS = [SNAP_ACC_COL if c == "account_profile_views" else c for c in THREADS_SNAP_COLS]
+
+
+def _migrate_snap_header() -> None:
+    if not (WAVE4 and THREADS_SNAP.exists()):
+        return
+    head, _, rest = THREADS_SNAP.read_text(encoding="utf-8").partition("\n")
+    if "account_profile_views" in head:
+        THREADS_SNAP.write_text(head.replace("account_profile_views", SNAP_ACC_COL) + "\n" + rest, encoding="utf-8")
 
 
 def threads_snapshot_24h(now: datetime) -> None:
@@ -3526,6 +3623,7 @@ def threads_snapshot_24h(now: datetime) -> None:
     API не віддає – пишемо те, що є на рівні акаунта: перегляди профілю за той самий час і зміну кількості
     читачів за добу (з history.csv). Кожен допис – один раз."""
     import csv
+    _migrate_snap_header()
     seen = set()
     if THREADS_SNAP.exists():
         seen = {r["post_id"] for r in csv.DictReader(THREADS_SNAP.open(encoding="utf-8"))}
@@ -3555,7 +3653,7 @@ def threads_snapshot_24h(now: datetime) -> None:
         rows.append({"snap_at": now.strftime("%Y-%m-%d %H:%M"), "kind": kind, "post_date": pd_, "post_id": p["id"],
                      "published_at": ts.isoformat(), "hours": round(hours, 1),
                      **{k: ins.get(k, "") for k in ("views", "likes", "replies", "reposts", "quotes", "shares")},
-                     "account_profile_views": acc.get("views", ""), "followers": f_now or "", "followers_delta": delta})
+                     SNAP_ACC_COL: acc.get("views", ""), "followers": f_now or "", "followers_delta": delta})
     if not rows:
         log("Знімок Threads через добу: дописів DeepState віком 20–30 год немає (або вже записані).")
         return
