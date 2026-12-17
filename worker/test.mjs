@@ -110,4 +110,23 @@ globalThis.fetch = async (url, o) => {
 await send({ callback_query: { id: "g1", data: "rep:site:7", from, message: msg } });
 assert(ghN === 3 && JSON.stringify(calls).includes("GitHub тимчасово не працює"), "збій GitHub – 3 спроби і пояснення");
 globalThis.fetch = realFetch;
+// 17.12.2026: дата без підказки в гілці «Аналітика» → питання «для чого?» → кнопка → звіт
+calls.length = 0; kv.clear();
+await send({ message: { message_id: 20, message_thread_id: 5, chat: { id: -100 }, from: { id: 55, first_name: "Юлія" }, text: "1.12-2.12" } });
+const ask2 = calls.find(([u, b]) => u.includes("sendMessage") && (b.text || "").includes("для чого?"));
+assert(ask2 && ask2[1].text.includes("01.12–02.12") && ask2[1].reply_markup.inline_keyboard.flat().some((b) => b.callback_data === "pp:site_traffic"),
+  "дата без підказки – питання з кнопками");
+assert(!calls.some(([u]) => u.includes("api.github.com")), "до вибору кнопки звіт не замовляємо");
+calls.length = 0;
+await send({ callback_query: { id: "p1", data: "pp:site_traffic", from: { id: 77 }, message: { message_id: 99, chat: { id: -100 } } } });
+assert(!calls.some(([u]) => u.includes("api.github.com")), "чужа людина кнопку не натисне");
+await send({ callback_query: { id: "p2", data: "pp:site_traffic", from: { id: 55, first_name: "Юлія" }, message: { message_id: 99, chat: { id: -100 } } } });
+const ghP = calls.find(([u]) => u.includes("api.github.com"));
+assert(ghP && JSON.parse(Buffer.from(ghP[1].inputs.update, "base64").toString()).callback_query.data === "rep:site_traffic:d20261201-20261202",
+  "кнопка → звіт за 01.12–02.12");
+calls.length = 0;
+await send({ message: { message_id: 21, message_thread_id: 5, chat: { id: -100 }, from: { id: 55 }, text: "14" } });
+assert(!calls.some(([u, b]) => (b.text || "").includes("для чого?")), "просте число в розмові – не чіпаємо");
+await send({ message: { message_id: 22, message_thread_id: 9, chat: { id: -100 }, from: { id: 55 }, text: "3.12" } });
+assert(!calls.some(([u, b]) => (b.text || "").includes("для чого?")), "інші гілки – не чіпаємо");
 console.log("OK: усі перевірки пройдено");

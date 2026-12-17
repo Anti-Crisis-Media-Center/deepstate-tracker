@@ -72,6 +72,19 @@ export function perKb(plat) {
   ] };
 }
 
+// 17.12.2026 (Юля): дату написали без підказки «Інший період» – питаємо, для чого звіт.
+// Кнопки ведуть на «pp:<майданчик>», сам період бот пам'ятає 10 хв для того, хто написав.
+export function pendingKb() {
+  const plats = PLATFORMS.filter(([k]) => k !== "site" && k !== "prime");
+  const rows = [];
+  for (let i = 0; i < plats.length; i += 2) rows.push(plats.slice(i, i + 2).map(([k, n]) => btn(n, `pp:${k}`)));
+  for (const [k, n] of SITE) rows.push([btn(`🌐 ${n.replace(/^\S+\s/, "")}`, `pp:${k}`)]);
+  rows.push([btn("✖️ Скасувати", "pp:x")]);
+  return { inline_keyboard: rows };
+}
+const dm = (d) => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+export const perLabel = (p) => (+p.from === +p.to ? dm(p.from) : `${dm(p.from)}–${dm(p.to)}`);
+
 // Підказка «Інший період»: з її тексту потім дізнаємося, про яку соцмережу питали.
 export function askText(who, plat) {
   return `✏️ ${who}, за який період зробити звіт «${NAME[plat]}»? ` +
@@ -230,6 +243,20 @@ async function onCallback(env, cq) {
     await setMenu(env, chat, mid, mainKb(), false);
     const lm = lastMonth(kyivToday());
     await order(env, chat, m[1], periodKey(lm.from, lm.to), cq.from);
+  } else if ((m = /^pp:([a-z_]+)$/.exec(data))) {   // 17.12.2026: відповідь на «звіт за … – для чого?»
+    const key = `pp:${chat}:${cq.from?.id}`;
+    const raw = await env.MENU.get(key);
+    if (!raw) {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, show_alert: true,
+        text: "Ця кнопка – для того, хто написав дату, або вона вже застаріла (10 хв). Напишіть дату ще раз." });
+      return;
+    }
+    const st = JSON.parse(raw);
+    await env.MENU.delete(key);
+    await tg(env, "deleteMessage", { chat_id: chat, message_id: mid || st.mid });
+    if (m[1] === "x" || !NAME[m[1]]) { await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }); return; }
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Прийнято, звіт буде приблизно за хвилину" });
+    await order(env, chat, m[1], st.key, cq.from);
   } else if (data === "artask") {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
     await setMenu(env, chat, mid, mainKb(), false);
@@ -288,6 +315,21 @@ async function onMessage(env, msg) {
       await order(env, chat, st.plat, per.days ?? per.key, msg.from);
       return;
     }
+  }
+  // 17.12.2026: дата чи проміжок у гілці «Аналітика» без підказки – питаємо, для чого звіт
+  // (лише дати з крапкою; просте число в розмові не чіпаємо)
+  if (per && /[./]/.test(text) && msg.message_thread_id === THREAD && msg.from?.id && !reply?.from?.is_bot) {
+    const base = { chat_id: chat, message_thread_id: THREAD, disable_notification: true,
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } };
+    if (per.error) {
+      await tg(env, "sendMessage", { ...base, text: `⚠️ Не вийшло: ${per.error}. Напишіть ще раз, напр. 3.12 або 3.12–12.12.` });
+      return;
+    }
+    const sent = await tg(env, "sendMessage", { ...base, reply_markup: pendingKb(),
+      text: `📊 ${who(msg.from)}, звіт за ${perLabel(per)} – для чого?` });
+    await env.MENU.put(`pp:${chat}:${msg.from.id}`, JSON.stringify({ key: per.key, mid: sent?.result?.message_id }),
+      { expirationTtl: 600 });
+    return;
   }
   if (reply?.from?.is_bot && /^(\d+)/.test(text)) return dispatch(env, { message: msg }); // старі підказки
   // /start у гілці «Аналітика» (повернути меню) і /report N – як раніше, через GitHub
