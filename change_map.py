@@ -1123,9 +1123,25 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     d.line([bx1, by - 9, bx1, by + 9], fill=MUTED, width=3)
     d.text((bx1 + 14, sy2), t2, font=lf, fill=MUTED)
     d.text((ox, fy), foot, font=ff, fill=MUTED)
+    if WAVE4:
+        LAST_FLAGS.extend(frame_check(img, top))
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, "JPEG", quality=92)
     return out
+
+
+def frame_check(img, top: int, margin: int = 36) -> list[str]:
+    """16.12.2026 (хвиля 21.12, п. 4): запобіжник рамки – текст шапки не виходить за поля картки.
+    Перевіряємо пікселі: у смузі правого й лівого поля шапки (над мапою) не має бути світлого тексту.
+    Без AI: просто яскравість пікселів. Знайдено – прапорець → бот шле попередження в «Помилки»."""
+    W_, _ = img.size
+    g = img.convert("L")
+    flags = []
+    for name, box in (("праве поле", (W_ - margin + 6, 0, W_, max(1, top - 6))),
+                      ("ліве поле", (0, 0, margin - 16, max(1, top - 6)))):
+        if box[2] > box[0] and g.crop(box).getextrema()[1] > 170:
+            flags.append(f"текст шапки виходить за рамку ({name})")
+    return flags
 
 
 if __name__ == "__main__":

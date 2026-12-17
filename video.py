@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PIL import Image
 
+import change_map  # noqa: E402 – хвиля 21.12: WAVE4 (заголовок без блимання)
+
 W, H, FPS = 1080, 1920, 30
 BG = (13, 20, 40)
 
@@ -90,7 +92,7 @@ def make_video(first: Path, map_base: Path | None, map_full: Path | None, card: 
         end = len(seq)
         if sg.get("intro"):
             intros.append((start, end, end + int((0.3 if si < len(segments) - 1 else 0.4) * FPS),
-                           _intro_layer(sg["intro"])))
+                           _intro_layer(sg["intro"]), sg["intro"]))
         prev_full = mf
     if prev_full is not None:
         fade(prev_full, c, 0.4)
@@ -107,9 +109,18 @@ def make_video(first: Path, map_base: Path | None, map_full: Path | None, card: 
         # кожної частини й згасає на переході до наступної мапи чи до кінцевого кадру
         n_in = int(0.4 * FPS)
         for i, im in enumerate(seq):
-            for s0, s1, s2, lay in intros:
+            for j, (s0, s1, s2, lay, txt) in enumerate(intros):
                 if s0 <= i < s2:
                     k = min(1.0, (i - s0 + 1) / n_in) if i < s1 else max(0.0, 1 - (i - s1 + 1) / max(1, s2 - s1))
+                    if change_map.WAVE4:
+                        # 16.12.2026 (хвиля 21.12, п. 3): заголовок не блимає – з першого кадру разом із цифрою під
+                        # ним; між частинами з тим самим заголовком лишається сталим, змінюються лише цифри й назви
+                        same_prev = j > 0 and intros[j - 1][4] == txt
+                        same_next = j + 1 < len(intros) and intros[j + 1][4] == txt
+                        if i < s1:
+                            k = 1.0 if (j == 0 or same_prev) else k
+                        else:
+                            k = 1.0 if same_next else k
                     im = im.copy()
                     im.paste(Image.new("RGB", lay.size, (250, 250, 250)), (0, INTRO_Y), lay.point(lambda v, k=k: int(v * k)))
             im.save(f"{td}/f{i:04d}.jpg", quality=90)

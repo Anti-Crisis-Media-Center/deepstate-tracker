@@ -36,3 +36,13 @@ def test_apportion_sum_equals_total(monkeypatch):
     assert T._apportion([3.554, 3.424], 6.98) == [3.56, 3.42]
     assert abs(sum(T._apportion([1.111, 2.222, 3.333], 6.67)) - 6.67) < 1e-9
     assert T._apportion([1.0, 1.0], 3.0) is None
+
+
+def test_frame_check():
+    from PIL import Image, ImageDraw
+    import change_map
+    img = Image.new("RGB", (1080, 1350), (14, 20, 38))
+    ImageDraw.Draw(img).text((40, 40), "Донеччина", fill=(255, 255, 255))
+    assert change_map.frame_check(img, 300) == []
+    ImageDraw.Draw(img).rectangle([1060, 100, 1075, 120], fill=(255, 255, 255))   # текст заліз на праве поле
+    assert change_map.frame_check(img, 300) == ["текст шапки виходить за рамку (праве поле)"]
