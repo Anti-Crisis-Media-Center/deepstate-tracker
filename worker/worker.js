@@ -149,7 +149,41 @@ async function tg(env, method, data) {
   const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
   });
-  return r.json().catch(() => ({ ok: false }));
+  const j = await r.json().catch(() => ({ ok: false }));
+  if (method === "sendMessage" && data.message_thread_id === THREAD && j?.result?.message_id) await track(env, j.result.message_id);
+  return j;
+}
+
+// 17.12.2026 (Юля): щоночі о 3:00 гілка «Аналітика» очищується. Telegram дає боту видаляти лише до 48 год,
+// тому чистимо щодня. Бот не бачить історії – записуємо номер кожного повідомлення гілки (крім закріпленого меню).
+export const CLEAN_HOUR = 3;          // за Києвом
+const CLEAN_KEEP_MS = 3600 * 1000;    // повідомлення за останню годину лишаємо
+async function track(env, mid) {
+  if (!mid) return;
+  await env.MENU.put(`cl:${mid}`, String(Date.now()), { expirationTtl: 50 * 3600 });
+}
+export function kyivHour(now = new Date()) {
+  return +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", hour12: false }).format(now) % 24;
+}
+export async function cleanThread(env, now = Date.now()) {
+  const ids = [];
+  let cursor;
+  do {
+    const l = await env.MENU.list({ prefix: "cl:", cursor });
+    for (const k of l.keys) {
+      const ts = +(await env.MENU.get(k.name) || 0);
+      if (now - ts >= CLEAN_KEEP_MS) ids.push(+k.name.slice(3));
+    }
+    cursor = l.list_complete ? null : l.cursor;
+  } while (cursor);
+  let gone = 0;
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const r = await tg(env, "deleteMessages", { chat_id: env.CHAT_ID, message_ids: part });
+    if (r.ok) gone += part.length;
+    for (const id of part) await env.MENU.delete(`cl:${id}`);
+  }
+  return { found: ids.length, gone };
 }
 
 function b64(s) {
@@ -279,6 +313,7 @@ async function onCallback(env, cq) {
 async function onMessage(env, msg) {
   const chat = msg.chat?.id;
   if (env.CHAT_ID && String(chat) !== String(env.CHAT_ID)) return;
+  if (msg.message_thread_id === THREAD && !msg.pinned_message) await track(env, msg.message_id);
   const text = (msg.text || "").trim();
   const reply = msg.reply_to_message;
   // 🔎 посилання від людини, яку щойно попросили (Reply не обов'язковий) або відповідь на підказку
@@ -365,10 +400,25 @@ export default {
       })());
       return new Response("ok");
     }
+    if (url.pathname === "/track" && req.method === "POST") {   // 17.12.2026: звіти з GitHub – теж на нічне чищення
+      if (req.headers.get("x-acmc-secret") !== (await secret(env))) return new Response("forbidden", { status: 403 });
+      const b = await req.json().catch(() => ({}));
+      for (const id of (b.ids || []).slice(0, 50)) await track(env, +id);
+      return new Response("ok");
+    }
     return new Response("АКМЦ: кнопки аналітики працюють.");
   },
   // щохвилини: меню, яке не гортали понад хвилину, повертаємо до «📊 Замовити звіт»
   async scheduled(event, env) {
+    const now = new Date(event?.scheduledTime || Date.now());
+    if (kyivHour(now) === CLEAN_HOUR) {
+      const day = now.toISOString().slice(0, 10);
+      if ((await env.MENU.get("cleaned")) !== day) {
+        await env.MENU.put("cleaned", day, { expirationTtl: 3 * 86400 });
+        const r = await cleanThread(env, now.getTime());
+        console.log("Нічне чищення «Аналітики»:", JSON.stringify(r));
+      }
+    }
     const raw = await env.MENU.get("open");
     if (!raw) return;
     const st = JSON.parse(raw);

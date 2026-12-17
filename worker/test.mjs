@@ -1,12 +1,13 @@
 // Швидка перевірка «прийомної» без Cloudflare: node worker/test.mjs
-import w, { mainKb, platKb, perKb, askText, platFromAsk } from "./worker.js";
+import w, { cleanThread, mainKb, platKb, perKb, askText, platFromAsk } from "./worker.js";
 const assert = (c, m) => { if (!c) { console.error("FAIL", m); process.exit(1); } };
 const calls = [];
 globalThis.fetch = async (url, o) => { calls.push([String(url), JSON.parse(o.body)]); 
   return { status: 204, json: async () => ({ ok: true, result: { message_id: 99 } }) }; };
 const kv = new Map();
 const env = { BOT_TOKEN: "t", GH_TOKEN: "g", CHAT_ID: "-100", MENU: {
-  put: async (k, v) => kv.set(k, v), get: async (k) => kv.get(k) ?? null, delete: async (k) => kv.delete(k) } };
+  put: async (k, v) => kv.set(k, v), get: async (k) => kv.get(k) ?? null, delete: async (k) => kv.delete(k),
+  list: async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
 const ctx = { p: [], waitUntil(p) { this.p.push(p); } };
 const hdr = async () => { const r = await w.fetch(new Request("https://x.dev/install"), env, ctx); return calls.pop()[1].secret_token; };
 const sec = await hdr();
@@ -129,4 +130,20 @@ await send({ message: { message_id: 21, message_thread_id: 5, chat: { id: -100 }
 assert(!calls.some(([u, b]) => (b.text || "").includes("для чого?")), "просте число в розмові – не чіпаємо");
 await send({ message: { message_id: 22, message_thread_id: 9, chat: { id: -100 }, from: { id: 55 }, text: "3.12" } });
 assert(!calls.some(([u, b]) => (b.text || "").includes("для чого?")), "інші гілки – не чіпаємо");
+// 17.12.2026: нічне чищення гілки «Аналітика»
+kv.clear(); calls.length = 0;
+await send({ message: { message_id: 501, message_thread_id: 5, chat: { id: -100 }, from: { id: 1 }, text: "привіт" } });
+await send({ message: { message_id: 502, message_thread_id: 9, chat: { id: -100 }, from: { id: 1 }, text: "інша гілка" } });
+assert(kv.has("cl:501") && !kv.has("cl:502"), "записуємо лише гілку «Аналітика»");
+kv.set("cl:600", String(Date.now()));   // свіже – лишаємо
+kv.set("cl:400", String(Date.now() - 5 * 3600 * 1000));
+kv.set("cl:501", String(Date.now() - 5 * 3600 * 1000));
+const tr = await w.fetch(new Request("https://x.dev/track", { method: "POST", headers: { "x-acmc-secret": sec }, body: JSON.stringify({ ids: [700] }) }), env, ctx);
+assert(tr.status === 200 && kv.has("cl:700"), "/track із секретом");
+const bad = await w.fetch(new Request("https://x.dev/track", { method: "POST", headers: { "x-acmc-secret": "no" }, body: "{}" }), env, ctx);
+assert(bad.status === 403, "/track без секрету – ні");
+calls.length = 0;
+const cr = await cleanThread(env);
+const del = calls.find(([u]) => u.includes("deleteMessages"));
+assert(cr.found === 2 && del && del[1].message_ids.sort().join() === "400,501" && kv.has("cl:600") && kv.has("cl:700"), "чистимо старші за годину");
 console.log("OK: усі перевірки пройдено");

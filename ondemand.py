@@ -77,7 +77,13 @@ def tg(method: str, **data) -> dict:
     err = ""
     for attempt in range(3):
         try:
-            return requests.post(API + method, json=data, timeout=40).json()
+            r = requests.post(API + method, json=data, timeout=40).json()
+            # 17.12.2026: усе, що бот пише в гілку «Аналітика» (крім закріпленого меню), – на нічне чищення
+            if (method == "sendMessage" and str(data.get("message_thread_id")) == str(THREAD)
+                    and data.get("text") != MENU_TEXT and r.get("ok")):
+                import cleanup_track
+                cleanup_track.track([r["result"]["message_id"]])
+            return r
         except Exception as e:  # noqa: BLE001
             err = str(e)
             time.sleep(3 * (attempt + 1))
@@ -125,7 +131,8 @@ MENU_TEXT = ("<b>Аналітика – соцмережі й сайт АКМЦ<
                 "«← Назад» – крок назад; "
                 "меню саме повертається на початок за хвилину. Кнопка зникла – напишіть сюди <code>/start</code>.\n\n"
                 "📄 Докладна інструкція – «06 Аналітика – щотижневий звіт і YouTube»:\n"
-                "https://docs.google.com/document/d/1wYz3L-i1epbqqXegDXzSZL1_r19n77pn5a332NBSDEE/edit")
+                "https://docs.google.com/document/d/1wYz3L-i1epbqqXegDXzSZL1_r19n77pn5a332NBSDEE/edit\n\n"
+                "🧹 Щоночі о 3:00 гілка очищується (лишається тільки це повідомлення) – потрібний звіт перешліть собі.")
 
 
 def send_menu(silent: bool = False) -> dict:

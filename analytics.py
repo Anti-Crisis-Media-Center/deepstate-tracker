@@ -1002,6 +1002,7 @@ def send(text: str) -> None:
         if cur:
             parts.append(cur)
     first = None
+    sent_ids: list[int] = []
     for i, part in enumerate(parts):
         r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
                           data={"chat_id": chat, "message_thread_id": os.getenv("THREAD_ANALYTICS", "5"),
@@ -1011,8 +1012,12 @@ def send(text: str) -> None:
             log(f"Не вдалося надіслати (частина {i + 1} з {len(parts)}): {r}")
             break
         first = first or r["result"]["message_id"]
+        sent_ids.append(r["result"]["message_id"])
     else:
         log(f"Звіт надіслано ({len(parts)} повід.)." if len(parts) > 1 else "Звіт надіслано.")
+    if os.getenv("THREAD_ANALYTICS", "5") == "5":   # 17.12.2026: звіти в гілці «Аналітика» – на нічне чищення
+        import cleanup_track
+        cleanup_track.track(sent_ids)
     if first:
         remember_report(REPORT_KEY, first)
         if os.getenv("AUTO_RUN", "0") == "1":   # окремо – лише автозвіт (7.12.2026, див. sent_recently)
