@@ -128,7 +128,7 @@ def bot_line(b: dict, prev: dict | None, fmt) -> str:
 SKIP_PAGES = ["/47454-2/"]
 UTM_LABELS = {"tekst": "посилання в тексті", "komentar": "у коментарі", "komentar2h": "коментар через 2 год",
               "prevyu": "лінк-превʼю", "grupy": "дописи в групах", "profil": "профіль",
-              "vidpovid": "посилання у відповіді", "stiker": "сторіз (стікер)", "storis": "сторіз"}
+              "vidpovid": "у коментарі", "stiker": "сторіз", "storis": "сторіз", "storinka": "дописи на сторінці"}
 MEDIUM_LABELS = {"zhovta": "Жовта FB", "bila": "Біла FB"}
 
 
@@ -286,7 +286,14 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
         by_med: dict[str, list] = {}
         for med, content, source, n in marks:
             name = MEDIUM_LABELS.get(med) or source.capitalize()
-            by_med.setdefault(name, []).append((UTM_LABELS.get(content, content), int(n)))
+            # 18.12.2026 (Юля): біла – лише «на сторінці» (будь-який формат) і «дописи в групах»
+            lbl = "дописи на сторінці" if med == "bila" and content != "grupy" else UTM_LABELS.get(content, content)
+            by_med.setdefault(name, []).append((lbl, int(n)))
+        for name in by_med:   # однакові підписи – додаємо
+            acc: dict[str, int] = {}
+            for lbl, n in by_med[name]:
+                acc[lbl] = acc.get(lbl, 0) + n
+            by_med[name] = list(acc.items())
         lines = []
         for name, items in sorted(by_med.items(), key=lambda x: -sum(n for _, n in x[1])):
             items.sort(key=lambda x: -x[1])
