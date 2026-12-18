@@ -469,8 +469,17 @@ def threads():
            "reach": cur.get("views"), "reach_prev": prev_views, "posts": []}
     posts = get(f"{threads_api.GRAPH}/{me['id']}/threads", fields="id,text,timestamp,permalink,link_attachment_url",
                 since=int(SINCE.timestamp()), until=int(NOW.timestamp()), limit=50, access_token=tok)
+    data = list(posts.get("data", []))
+    nxt = (posts.get("paging") or {}).get("next")
+    while nxt and len(data) < 300:   # 18.12.2026: за 30 днів дописів більше за 50 – дочитуємо сторінки
+        try:
+            pg = requests.get(nxt, timeout=30).json()
+        except Exception:  # noqa: BLE001
+            break
+        data += pg.get("data", [])
+        nxt = (pg.get("paging") or {}).get("next")
     in_reply = _threads_reply_links(me["id"], tok)
-    for p in posts.get("data", []):
+    for p in data:
         ins = get(f"{threads_api.GRAPH}/{p['id']}/insights", metric="views,likes,replies,reposts", access_token=tok)
         vals = {m["name"]: (m.get("values") or [{}])[0].get("value", 0) for m in ins.get("data", [])}
         out["posts"].append({"text": p.get("text", ""), "url": p.get("permalink"), "reach": vals.get("views"),
