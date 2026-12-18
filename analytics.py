@@ -467,14 +467,58 @@ def threads():
         prev_views = threads_api.account_insights(PREV, SINCE, log).get("views")
     out = {"name": me.get("username"), "followers": threads_api.followers(log),
            "reach": cur.get("views"), "reach_prev": prev_views, "posts": []}
-    posts = get(f"{threads_api.GRAPH}/{me['id']}/threads", fields="id,text,timestamp,permalink",
+    posts = get(f"{threads_api.GRAPH}/{me['id']}/threads", fields="id,text,timestamp,permalink,link_attachment_url",
                 since=int(SINCE.timestamp()), until=int(NOW.timestamp()), limit=50, access_token=tok)
+    in_reply = _threads_reply_links(me["id"], tok)
     for p in posts.get("data", []):
         ins = get(f"{threads_api.GRAPH}/{p['id']}/insights", metric="views,likes,replies,reposts", access_token=tok)
         vals = {m["name"]: (m.get("values") or [{}])[0].get("value", 0) for m in ins.get("data", [])}
         out["posts"].append({"text": p.get("text", ""), "url": p.get("permalink"), "reach": vals.get("views"),
                              "eng": vals.get("likes", 0) + vals.get("replies", 0) + vals.get("reposts", 0),
-                             "react": vals.get("likes", 0), "comm": vals.get("replies", 0)})
+                             "react": vals.get("likes", 0), "comm": vals.get("replies", 0),
+                             "tlink": _threads_link_kind(p, in_reply)})
+    return out
+
+
+# 18.12.2026 (Юля): де стоїть посилання на сайт у дописі Threads – щоб порівняти перегляди
+# «посилання в дописі» (текст, превʼю чи картинка з посиланням) і «посилання у відповіді» (у власній відповіді під дописом).
+THREADS_LINKS = [("post", "посилання в дописі"), ("reply", "посилання у відповіді"), ("none", "без посилання на сайт")]
+_SITE = re.compile(r"acmc\.ua", re.I)
+
+
+def _threads_reply_links(uid: str, tok: str) -> set:
+    """id дописів, під якими наша власна відповідь містить посилання на acmc.ua. Помилка – порожньо."""
+    try:
+        js = get(f"{threads_api.GRAPH}/{uid}/replies", fields="id,text,root_post,replied_to",
+                 since=int((SINCE - timedelta(days=1)).timestamp()), limit=100, access_token=tok)
+        ids = set()
+        for r in js.get("data", []):
+            if _SITE.search(r.get("text") or ""):
+                for k in ("root_post", "replied_to"):
+                    if isinstance(r.get(k), dict) and r[k].get("id"):
+                        ids.add(r[k]["id"])
+        return ids
+    except Exception as e:  # noqa: BLE001
+        log(f"Threads: відповіді не прочитали ({type(e).__name__})")
+        return set()
+
+
+def _threads_link_kind(p: dict, in_reply: set) -> str:
+    if _SITE.search(p.get("text") or "") or _SITE.search(p.get("link_attachment_url") or ""):
+        return "post"
+    return "reply" if p.get("id") in in_reply else "none"
+
+
+def _threads_link_lines(posts: list) -> list[str]:
+    ed = [p for p in _editorial(posts) if p.get("tlink")]
+    if not any(p["tlink"] != "none" for p in ed):
+        return []
+    out = ["Дописи редакції (без DeepState, Меморіалу й листівок):"]
+    for kind, label in THREADS_LINKS:
+        kp = [p["reach"] or 0 for p in ed if p["tlink"] == kind]
+        if kp:
+            out.append(f"• {label}: {len(kp)} доп., {_typical(kp).replace('медіана охопл.', 'медіана переглядів').replace('сер. охопл.', 'сер. переглядів').replace('охопл.', 'перегляди')}")
+    out.append("ℹ️ <i>Порівнюйте від 5 дописів кожного виду – замовте звіт за 30 днів. Переходи на сайт – у звіті «🌐 Сайт» (UTM-мітки).</i>")
     return out
 
 
@@ -574,7 +618,7 @@ def section(title: str, d: dict | None, reach_word: str, key: str | None = None)
     if b4:
         blocks.append(("Рубрики", b4))
     # 5. Як дописи ведуть на сайт (лише Facebook)
-    b5 = _format_lines(posts, in_rubric)
+    b5 = _format_lines(posts, in_rubric) or (_threads_link_lines(posts) if key == "threads" else [])
     if b5:
         blocks.append(("Як дописи ведуть на сайт", b5))
     out = list(head)
