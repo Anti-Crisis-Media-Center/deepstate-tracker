@@ -288,6 +288,8 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
             name = MEDIUM_LABELS.get(med) or source.capitalize()
             # 18.12.2026 (Юля): біла – лише «на сторінці» (будь-який формат) і «дописи в групах»
             lbl = "дописи на сторінці" if med == "bila" and content != "grupy" else UTM_LABELS.get(content, content)
+            if source.lower() == "threads" and content == "tekst":   # 21.12.2026: як у генераторі
+                lbl = "в дописі (лінк-превʼю)"
             by_med.setdefault(name, []).append((lbl, int(n)))
         for name in by_med:   # однакові підписи – додаємо
             acc: dict[str, int] = {}
