@@ -30,7 +30,8 @@
   "2026-12-19": "no-events",
   "2026-12-20": "no-events",
   "2026-12-21": "no-events",
-  "2026-12-22": "2026-12-21T18:00+02:00"
+  "2026-12-22": "2026-12-21T18:00+02:00",
+  "2026-12-23": "no-events"
  },
  "published": {
   "2026-11-19": "no-events",
@@ -149,11 +150,6 @@
   }
  },
  "seen_cards": {
-  "1sYGTIIUlJgnucWuSTQCUPP0yCiHkHzXp": {
-   "1u9TPTPkBu-8zIXFOtY5DRoU_0tjHZIjx": "2026-12-14T18:49:57.479Z",
-   "1a5upUvyMPmmzSN3h12cOjB5SvsXo2Yry": "2026-12-14T18:49:57.471Z",
-   "1JsrNwKfrpkWaw9jCYEf4jpoj04x3_9Pl": "2026-12-14T18:49:57.440Z"
-  },
   "1TMTeFiYpZkIpnOS_qE40X_JWPkahfToX": {
    "1WpBM8Uevk_JJc9BLSTa2VrqcrHC2GPtR": "2026-12-10T15:32:02.000Z",
    "1qx9VX_j8T8WAWiGqz5mGZMDmvU60FILv": "2026-12-10T15:23:14.000Z",
@@ -238,5 +234,5 @@
    "sec": {}
   }
  },
- "seen_cal_ts": "2026-12-21T16:00:28Z"
+ "seen_cal_ts": "2026-12-22T16:00:04Z"
 }
