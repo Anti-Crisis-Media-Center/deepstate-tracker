@@ -768,6 +768,18 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             pass
     hit = lambda bb: (any(not (bb[2] < b[0] or bb[0] > b[2] or bb[3] < b[1] or bb[1] > b[3]) for b in boxes)  # noqa: E731
                       or any(pp.intersects(_box(*bb)) for pp in patch_px))
+    # хвиля «назви» (Юля 22.12, 22.12 «Невське / Новолюбівка», «Іванівка»): назва – ПОРУЧ зі своєю точкою, не далеко;
+    # чужу точку назва не закриває; головна назва краще ляже на ділянку, ніж відʼїде від точки
+    dot_px = {}
+    if WAVE5:
+        for _grp in (must_pts, small_pts, cities):
+            for _c, _d, _nm, _g in _grp:
+                dot_px.setdefault(_nm, px(_g.x, _g.y))
+    def _hits_dot(bb, own):
+        return any(not (bb[2] < dx - 7 or bb[0] > dx + 7 or bb[3] < dy - 7 or bb[1] > dy + 7)
+                   for n_, (dx, dy) in dot_px.items() if n_ != own)
+    def _hits_lbl(bb):
+        return any(not (bb[2] < b[0] or bb[0] > b[2] or bb[3] < b[1] or bb[1] > b[3]) for b in boxes)
     for grp_kind, group in (("must", must_pts), ("small", small_pts), ("city", cities)):
         is_must, is_small = grp_kind == "must", grp_kind == "small"
         for is_city, _, nm, g in group:
@@ -793,7 +805,26 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                     and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
             cand = fits or (cand[:1] if is_must else [])   # приглушене місто, що не влазить у рамку, – не підписуємо
             pos = None
-            if is_small and nm in near_keep:   # 22.12 (Юля, 11.12 «Світле»): замінене село – над точкою, не на ділянці
+            if WAVE5:
+                if is_must:   # праворуч, ліворуч, під, над – лише впритул до точки
+                    adj = [(x + 12, y - 18), (x + 12, y - 8), (x - 12 - w, y - 18), (x - 12 - w, y - 8),
+                           (x - w / 2, y + 10), (x - w / 2, y - hh - 8)]
+                else:         # дрібні й міста: над точкою, праворуч, ліворуч, під
+                    adj = [(x - w / 2, y - hh - 6), (x + 10, y - 16), (x - 10 - w, y - 16), (x - w / 2, y + 8)]
+                adj = [c for c in adj if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
+                       and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
+                bbs = [((tx_, ty_), (tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh)) for tx_, ty_ in adj]
+                passes = [lambda bb: not hit(bb) and not _hits_dot(bb, nm),            # нічого не закриває
+                          lambda bb: not _hits_lbl(bb) and not _hits_dot(bb, nm)]      # можна поверх ділянки
+                if is_must:
+                    passes.append(lambda bb: not _hits_lbl(bb))                          # головну назву не губимо
+                for ok_ in passes:
+                    pos = next((c for c, bb in bbs if ok_(bb)), None)
+                    if pos is not None:
+                        break
+                if pos is None and not is_must:
+                    continue
+            if pos is None and is_small and nm in near_keep:   # 22.12 (Юля, 11.12 «Світле»): замінене село – над точкою, не на ділянці
                 cand_k = [(x - w / 2, y - 38)] + [c for c in cand if c != (x - w / 2, y - 38)]
                 pos = next(((tx_, ty_) for tx_, ty_ in cand_k
                             if ox + 8 <= tx_ and tx_ + w <= ox + mw - 8 and top + 8 <= ty_
@@ -806,7 +837,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                                        for b in boxes)), None)
             else:
                 pos = None
-                if WAVE5 and is_must:   # 22.12 (Юля, 5.12 «Комар»): головна назва – праворуч від своєї точки, навіть
+                if False and WAVE5 and is_must:   # 22.12 (Юля, 5.12 «Комар») – замінено правилом «впритул» вище: головна назва – праворуч від своєї точки, навіть
                     # поверх ділянки, якщо ділянка велика (підпис закриває <20% її); дрібні ділянки не закриваємо
                     bb_r = (x + 12 - 4, y - 18 - 2, x + 12 + w + 4, y - 18 + hh)
                     if bb_r[2] <= ox + mw - 8 and bb_r[1] >= top + 8 and bb_r[3] <= top + mh - 8 \
