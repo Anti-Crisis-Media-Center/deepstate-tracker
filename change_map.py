@@ -767,7 +767,15 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             fits = [c for c in cand if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
                     and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
             cand = fits or (cand[:1] if is_must else [])   # приглушене місто, що не влазить у рамку, – не підписуємо
-            if is_small:   # дрібна назва – поверх своєї ділянки можна, але не на інших назвах; не влазить – пропускаємо
+            pos = None
+            if is_small and nm in near_keep:   # 22.12 (Юля, 11.12 «Світле»): замінене село – над точкою, не на ділянці
+                cand_k = [(x - w / 2, y - 38)] + [c for c in cand if c != (x - w / 2, y - 38)]
+                pos = next(((tx_, ty_) for tx_, ty_ in cand_k
+                            if ox + 8 <= tx_ and tx_ + w <= ox + mw - 8 and top + 8 <= ty_
+                            and not hit((tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh))), None)
+            if pos is not None:
+                pass
+            elif is_small:   # дрібна назва – поверх своєї ділянки можна, але не на інших назвах; не влазить – пропускаємо
                 pos = next(((tx_, ty_) for tx_, ty_ in cand
                             if not any(not (tx_ + w + 4 < b[0] or tx_ - 4 > b[2] or ty_ + hh < b[1] or ty_ - 2 > b[3])
                                        for b in boxes)), None)
