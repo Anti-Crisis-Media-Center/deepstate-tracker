@@ -18,6 +18,7 @@ from shapely.ops import unary_union
 # хвиля 2: єдина легенда на всіх картках і у відео (Юля 6.12); вмикається разом із tracker.WAVE2
 WAVE2 = os.getenv("WAVE2", "0") == "1"
 WAVE3 = os.getenv("WAVE3", "0") == "1"
+WAVE5 = os.getenv("WAVE5", "0") == "1"   # хвиля «назви» 28.12
 WAVE4 = os.getenv("WAVE4", "0") == "1"   # хвиля 21.12 (п. 7): сталі розміри шапки – цифра 52, заголовок 44, назви 40   # хвиля 14.12: спершу деокупація (рядок деокупації в шапці – першим)
 
 ROOT = Path(__file__).resolve().parent
@@ -771,7 +772,18 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                             if not any(not (tx_ + w + 4 < b[0] or tx_ - 4 > b[2] or ty_ + hh < b[1] or ty_ - 2 > b[3])
                                        for b in boxes)), None)
             else:
-                pos = next(((tx_, ty_) for tx_, ty_ in cand if not hit((tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh))), None)
+                pos = None
+                if WAVE5 and is_must:   # 22.12 (Юля, 5.12 «Комар»): головна назва – праворуч від своєї точки, навіть
+                    # поверх ділянки, якщо ділянка велика (підпис закриває <20% її); дрібні ділянки не закриваємо
+                    bb_r = (x + 12 - 4, y - 18 - 2, x + 12 + w + 4, y - 18 + hh)
+                    if bb_r[2] <= ox + mw - 8 and bb_r[1] >= top + 8 and bb_r[3] <= top + mh - 8 \
+                            and not any(not (bb_r[2] < b[0] or bb_r[0] > b[2] or bb_r[3] < b[1] or bb_r[1] > b[3])
+                                        for b in boxes):
+                        _pu = unary_union(patch_px) if patch_px else None
+                        if _pu is None or _pu.is_empty or _pu.intersection(_box(*bb_r)).area < 0.2 * _pu.area:
+                            pos = (x + 12, y - 18)
+                if pos is None:
+                    pos = next(((tx_, ty_) for tx_, ty_ in cand if not hit((tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh))), None)
             if pos is None and is_must:   # назву з тексту краще покласти поверх ділянки, ніж загубити
                 pos = next(((tx_, ty_) for tx_, ty_ in cand
                             if not any(not (tx_ + w + 4 < b[0] or tx_ - 4 > b[2] or ty_ + hh < b[1] or ty_ - 2 > b[3])
