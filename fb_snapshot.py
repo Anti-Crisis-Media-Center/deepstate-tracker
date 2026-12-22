@@ -80,8 +80,29 @@ def page_posts(page_id: str, tok: str, days: int = 30) -> dict:
     return out
 
 
+RETRIES = int(os.getenv("SNAP_RETRIES", "3"))
+RETRY_WAIT_S = int(os.getenv("SNAP_RETRY_WAIT_S", "180"))
+
+
 def take(tok: str) -> dict:
-    return {name: page_posts(pid, tok) for name, pid in PAGES.items()}
+    """22.12.2026 (Юля, «Роби»): Meta інколи відповідає «unexpected error… retry later» – тоді сторінка
+    поверталася порожньою й записувалася як {} (а це в звіті = «увесь накопичений охват за один день»).
+    Тепер: порожню сторінку пробуємо ще RETRIES разів через RETRY_WAIT_S с; не вийшло – сторінку
+    НЕ записуємо (звіт покаже «немає даних», а не хибний приріст)."""
+    import time
+    snap = {name: page_posts(pid, tok) for name, pid in PAGES.items()}
+    for attempt in range(1, RETRIES + 1):
+        empty = [n for n, posts in snap.items() if not posts]
+        if not empty:
+            break
+        log(f"Порожні сторінки {empty} – повтор {attempt}/{RETRIES} через {RETRY_WAIT_S} с")
+        time.sleep(RETRY_WAIT_S)
+        for n in empty:
+            snap[n] = page_posts(PAGES[n], tok)
+    for n in [n for n, posts in snap.items() if not posts]:
+        log(f"{n}: даних немає після повторів – сторінку в знімок не записую")
+        snap.pop(n)
+    return snap
 
 
 def load() -> dict:

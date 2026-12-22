@@ -13,7 +13,7 @@ concurrency:
 jobs:
   snap:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20   # до 3 повторів по 3 хв при збої Meta (22.12.2026)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
