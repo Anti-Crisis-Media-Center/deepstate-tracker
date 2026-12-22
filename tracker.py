@@ -1598,6 +1598,7 @@ CITY_RADIUS_KM = {"Краматорськ": 5.5, "Слов'янськ": 5.0, "Б
                   "Святогірськ": 1.5, "Красногорівка": 2.0, "Мар'їнка": 2.0, "Кремінна": 2.5, "Сєвєродонецьк": 5.0,
                   "Лисичанськ": 5.0, "Рубіжне": 3.5, "Попасна": 2.5, "Гірське": 2.0, "Золоте": 2.0, "Привілля": 1.5}
 CITY_RADIUS_DEFAULT_KM = 1.5
+W5_NEAR: dict[str, list[str]] = {}   # головна назва → найближчі села, які вона замінила (підписуємо дрібно)
 CITY_EDGE_KM = 1.0
 # села-тезки великих міст: у текстах – з громадою в дужках, щоб не подумали про обласний центр (1.12: «Запоріжжя»)
 NAMESAKES = {"Запоріжжя", "Ялта", "Одеса", "Херсон", "Харків", "Київ", "Полтава", "Суми", "Миколаїв",
@@ -1988,6 +1989,10 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
             # інакше найближчий пункт (рішення 9.11.2026)
             if len(dates) == 1:
                 name = (_main_name_w5(g) if WAVE5 else None) or _nearest_settlement_geom(g)
+                if WAVE5:   # 22.12 (Юля): найближче село, яке замінили містом / центром громади, лишаємо на мапі звичайним підписом
+                    _near0 = _nearest_settlement_geom(g)
+                    if _near0 and _near0 != name:
+                        W5_NEAR.setdefault(name, []).append(_near0)
             else:
                 name = (_nearest_city_geom(g, max_km=10.0) or (_hromada_center_inside(g) if WAVE5 else None)
                         or _nearest_settlement_geom(g))

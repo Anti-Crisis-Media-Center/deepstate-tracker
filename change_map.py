@@ -660,16 +660,26 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             seen_m.add(p_[2])
             must_pts.append(p_)
     cities = sorted([p for p in pts if p[0] and p[2] not in set(must)], key=lambda p: -p[1])[:5]
+    # хвиля «назви» (Юля 22.12): село, яке замінило місто чи центр громади, не зникає – звичайним (не жирним) підписом
+    try:
+        from tracker import W5_NEAR as _w5n
+    except Exception:  # noqa: BLE001
+        _w5n = {}
+    near_keep = [n for m_ in must for n in _w5n.get(m_, []) if n not in set(must)]
     # хвиля 2 (Юля 5.12): села ВСЕРЕДИНІ нових ділянок – дрібно, щоб людина знайшла своє; лише ті, що в полігоні
     small_pts = []
+    for nk in dict.fromkeys(near_keep):
+        cand_k = sorted([p for p in pts if p[2] == nk], key=lambda p: -p[1])[:1]   # тезки – найближча до змін
+        small_pts += cand_k
     if small_inside and steps:
         inside_g = new.buffer(0.002)
-        seen_s = set(must)
+        seen_s = set(must) | {p_[2] for p_ in small_pts}
         for p_ in sorted(pts, key=lambda p: -p[1]):
             if p_[2] not in seen_s and inside_g.contains(p_[3]):
                 seen_s.add(p_[2])
                 small_pts.append(p_)
         cities = [c for c in cities if c[2] not in seen_s]
+    cities = [c for c in cities if c[2] not in {p_[2] for p_ in small_pts}]
     if not steps:   # день без змін: орієнтири – найбільші міста, а не «найближчі до змін»
         key_c = ["Краматорськ", "Слов'янськ", "Костянтинівка", "Дружківка", "Добропілля", "Лиман", "Покровськ"]
         cities = sorted([p for p in pts if p[2] in key_c], key=lambda p: key_c.index(p[2]))
