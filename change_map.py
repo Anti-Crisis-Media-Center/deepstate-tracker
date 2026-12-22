@@ -14,6 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from shapely.geometry import box, shape
 from shapely.ops import unary_union
+from shapely.geometry import Polygon
 
 # хвиля 2: єдина легенда на всіх картках і у відео (Юля 6.12); вмикається разом із tracker.WAVE2
 WAVE2 = os.getenv("WAVE2", "0") == "1"
@@ -392,6 +393,26 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         occ = occ.union(new_free)
     if new_occ is not None:
         occ = occ.difference(new_occ)
+    # хвиля «назви» (Юля 22.12): ділянка на межі областей – зміни СУСІДНЬОЇ області теж малюємо (тим самим кольором,
+    # без підрахунку в шапці), інакше на мапі Донеччини луганська частина тієї ж деокупації виглядала окупованою
+    xo_occ = xo_free = xo_grey = None
+    if WAVE5 and change_files:
+        try:
+            _xo_steps = [s_ for k_ in ("donetsk", "luhansk") if k_ != oblast_key
+                         for s_ in _load_steps(change_files, k_)]
+            if _xo_steps:
+                xo_occ, xo_free, _ = _timeline(_xo_steps)
+                _xo_grey = unary_union([_grey_changes(change_files, k_) or Polygon() for k_ in ("donetsk", "luhansk")
+                                        if k_ != oblast_key])
+                xo_free, xo_grey = _split(xo_free, None if _xo_grey.is_empty else _xo_grey)
+                if xo_free is not None:
+                    occ = occ.union(xo_free)
+                if xo_grey is not None:
+                    occ = occ.union(xo_grey)
+                if xo_occ is not None:
+                    occ = occ.difference(xo_occ)
+        except Exception:  # noqa: BLE001
+            xo_occ = xo_free = xo_grey = None
     _unk = [g for v in (st.get("unknown") or {}).values() if v for g in _geoms(v)]
     unk = unary_union(_unk) if _unk else None
     obl = json.loads((DATA / "reference" / "oblasts.geojson").read_text())
@@ -608,6 +629,10 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                   (hl_occ, NEW_OCC, NEW_OCC_GLOW), (hl_free, DEOCC, (200, 240, 255))]
         if hl_occ is not None:
             layers[3] = (hl_free.difference(hl_occ) if hl_free is not None else None, DEOCC, (200, 240, 255))
+        if WAVE5:   # сусідня область – стан після змін (див. вище), без окремого блимання
+            if xo_grey is not None:
+                poly(xo_grey, fill=GREY)
+            layers = [(xo_occ, NEW_OCC, NEW_OCC_GLOW), (xo_free, DEOCC, (200, 240, 255))] + layers
         for g in (c_grey, hl_grey):   # з окупованих у сіру зону – просто сіре, як решта сірої зони, без підсвітки
             if g is not None:
                 poly(g, fill=GREY)
