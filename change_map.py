@@ -770,11 +770,10 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                       or any(pp.intersects(_box(*bb)) for pp in patch_px))
     # хвиля «назви» (Юля 22.12, 22.12 «Невське / Новолюбівка», «Іванівка»): назва – ПОРУЧ зі своєю точкою, не далеко;
     # чужу точку назва не закриває; головна назва краще ляже на ділянку, ніж відʼїде від точки
-    dot_px = {}
+    dot_px = {}   # точки, які точно будуть на мапі: головні назви одразу, решта – щойно їх підписано
     if WAVE5:
-        for _grp in (must_pts, small_pts, cities):
-            for _c, _d, _nm, _g in _grp:
-                dot_px.setdefault(_nm, px(_g.x, _g.y))
+        for _c, _d, _nm, _g in must_pts:
+            dot_px.setdefault(_nm, px(_g.x, _g.y))
     def _hits_dot(bb, own):
         return any(not (bb[2] < dx - 7 or bb[0] > dx + 7 or bb[3] < dy - 7 or bb[1] > dy + 7)
                    for n_, (dx, dy) in dot_px.items() if n_ != own)
@@ -811,13 +810,13 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                 # друга трохи нижче. Порядок: праворуч, ліворуч, праворуч нижче / ліворуч нижче, праворуч вище /
                 # ліворуч вище, над, під. З дозволених (без чужих назв і точок) – та, що найменше заходить на ділянку.
                 dx_, dy_ = (12, 18) if is_must else (10, 16)
-                adj = [(x + dx_, y - dy_), (x - dx_ - w, y - dy_),
-                       (x + dx_, y - dy_ + (24 if is_must else 18)), (x - dx_ - w, y - dy_ + (24 if is_must else 18)),
-                       (x + dx_, y - dy_ - 14), (x - dx_ - w, y - dy_ - 14),
-                       (x - w / 2, y - hh - 6), (x - w / 2, y + 10)]
+                # праворуч / ліворуч на кількох висотах (від рівня точки – нижче, вище), далі над і під точкою
+                _vs = [0, 6, -6, 12, -12, 18, -18, 24, -24]
+                adj = [c for v_ in _vs for c in ((x + dx_, y - dy_ + v_), (x - dx_ - w, y - dy_ + v_))]
+                adj += [(x - w / 2, y - hh - 6), (x - w / 2, y + 10)]
                 adj = [c for c in adj if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
                        and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
-                _pu = unary_union(patch_px) if patch_px else None
+                _pu = unary_union(patch_px).buffer(-5) if patch_px else None   # сама ділянка (+3 px), без світіння
                 def _ov(bb):
                     return 0.0 if _pu is None or _pu.is_empty else _pu.intersection(_box(*bb)).area
                 scored = []
@@ -825,10 +824,12 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                     bb = (tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh)
                     if _hits_lbl(bb):
                         continue
-                    scored.append((_hits_dot(bb, nm), round(_ov(bb) / 200), i_, (tx_, ty_)))
+                    _o = _ov(bb)
+                    # спершу – не закрити чужу точку, далі – не заходити на ділянку змін, далі – менше заходить
+                    scored.append((_hits_dot(bb, nm), _o > 80, round(_o / 100), i_, (tx_, ty_)))   # дотик краєм (<80 px²) – не рахуємо
                 scored.sort()
                 if scored and (not scored[0][0] or is_must):
-                    pos = scored[0][3]
+                    pos = scored[0][4]
                 if pos is None and not is_must:
                     continue
             if pos is None and is_small and nm in near_keep:   # 22.12 (Юля, 11.12 «Світле»): замінене село – над точкою, не на ділянці
@@ -864,6 +865,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             tx, ty = pos
             boxes.append((tx - 4, ty - 2, tx + w + 4, ty + hh))
             used.add(nm)
+            if WAVE5:
+                dot_px.setdefault(nm, (x, y))
             r = 6 if is_must else 4
             col_ = WHITE if (is_must or is_small) else MUTED
             d.ellipse([x - r, y - r, x + r, y + r], fill=col_, outline=(0, 0, 0) if is_small else None)
