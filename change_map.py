@@ -806,22 +806,29 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             cand = fits or (cand[:1] if is_must else [])   # приглушене місто, що не влазить у рамку, – не підписуємо
             pos = None
             if WAVE5:
-                if is_must:   # праворуч, ліворуч, під, над – лише впритул до точки
-                    adj = [(x + 12, y - 18), (x + 12, y - 8), (x - 12 - w, y - 18), (x - 12 - w, y - 8),
-                           (x - w / 2, y + 10), (x - w / 2, y - hh - 8)]
-                else:         # дрібні й міста: над точкою, праворуч, ліворуч, під
-                    adj = [(x - w / 2, y - hh - 6), (x + 10, y - 16), (x - 10 - w, y - 16), (x - w / 2, y + 8)]
+                # 22.12 (Юля, розбір 22.12 / 5.12): назва – впритул до своєї точки; не заходить на ділянки змін
+                # (червоні й блакитні), якщо поруч є вільне місце; дві близькі точки – одна назва трохи вище,
+                # друга трохи нижче. Порядок: праворуч, ліворуч, праворуч нижче / ліворуч нижче, праворуч вище /
+                # ліворуч вище, над, під. З дозволених (без чужих назв і точок) – та, що найменше заходить на ділянку.
+                dx_, dy_ = (12, 18) if is_must else (10, 16)
+                adj = [(x + dx_, y - dy_), (x - dx_ - w, y - dy_),
+                       (x + dx_, y - dy_ + (24 if is_must else 18)), (x - dx_ - w, y - dy_ + (24 if is_must else 18)),
+                       (x + dx_, y - dy_ - 14), (x - dx_ - w, y - dy_ - 14),
+                       (x - w / 2, y - hh - 6), (x - w / 2, y + 10)]
                 adj = [c for c in adj if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
                        and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
-                bbs = [((tx_, ty_), (tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh)) for tx_, ty_ in adj]
-                passes = [lambda bb: not hit(bb) and not _hits_dot(bb, nm),            # нічого не закриває
-                          lambda bb: not _hits_lbl(bb) and not _hits_dot(bb, nm)]      # можна поверх ділянки
-                if is_must:
-                    passes.append(lambda bb: not _hits_lbl(bb))                          # головну назву не губимо
-                for ok_ in passes:
-                    pos = next((c for c, bb in bbs if ok_(bb)), None)
-                    if pos is not None:
-                        break
+                _pu = unary_union(patch_px) if patch_px else None
+                def _ov(bb):
+                    return 0.0 if _pu is None or _pu.is_empty else _pu.intersection(_box(*bb)).area
+                scored = []
+                for i_, (tx_, ty_) in enumerate(adj):
+                    bb = (tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh)
+                    if _hits_lbl(bb):
+                        continue
+                    scored.append((_hits_dot(bb, nm), round(_ov(bb) / 200), i_, (tx_, ty_)))
+                scored.sort()
+                if scored and (not scored[0][0] or is_must):
+                    pos = scored[0][3]
                 if pos is None and not is_must:
                     continue
             if pos is None and is_small and nm in near_keep:   # 22.12 (Юля, 11.12 «Світле»): замінене село – над точкою, не на ділянці
