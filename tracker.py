@@ -963,7 +963,7 @@ def near_phrase(names: list[str], villages: list[str]) -> str:
     # помилок у відмінках сіл; так само, як у заголовку мапи («Поблизу: Білицьке · Костянтинівка»)
     # без дужок із селами (рішення Юлі 12.11.2026: читачеві незрозуміло, що означають дужки) –
     # лише ті самі назви, що на мапі; села потрібні тільки тоді, коли головних назв немає
-    return "поблизу: " + ", ".join(names)
+    return "поблизу: " + ", ".join(disamb(n) for n in names)   # 22.12 (хвиля «назви»): тезки – з громадою
 
 
 def tg_near_summary(names: list[str], villages: list[str]) -> str:
@@ -1587,6 +1587,75 @@ def _nearest_settlement_geom(g) -> str | None:
     _NAME_PCODE[best[0]] = best[2]   # щоб знати громаду саме цього пункту (однакових назв багато)
     return best[0]
 
+# ---------------- хвиля «назви» (28.12.2026, прев'ю 23.12) ----------------
+# Межі міст у довіднику немає (лише точки-центри), тому «в межах міста» – наближено: радіус міста від центру
+# (приблизно за площею забудови) + 1 км (рішення Юлі 9.12: місто, якщо ділянка в межах міста або ≤1 км від краю).
+CITY_RADIUS_KM = {"Краматорськ": 5.5, "Слов'янськ": 5.0, "Бахмут": 4.5, "Костянтинівка": 4.5, "Дружківка": 4.0,
+                  "Покровськ": 4.0, "Мирноград": 3.5, "Торецьк": 3.5, "Добропілля": 3.0, "Авдіївка": 3.0,
+                  "Лиман": 3.0, "Селидове": 2.5, "Курахове": 2.5, "Часів Яр": 2.5, "Новогродівка": 2.5,
+                  "Білицьке": 2.0, "Родинське": 1.5, "Сіверськ": 2.0, "Соледар": 2.0, "Світлодарськ": 2.0,
+                  "Вугледар": 1.5, "Українськ": 1.5, "Гірник": 1.5, "Залізне": 1.5, "Миколаївка": 2.0,
+                  "Святогірськ": 1.5, "Красногорівка": 2.0, "Мар'їнка": 2.0, "Кремінна": 2.5, "Сєвєродонецьк": 5.0,
+                  "Лисичанськ": 5.0, "Рубіжне": 3.5, "Попасна": 2.5, "Гірське": 2.0, "Золоте": 2.0, "Привілля": 1.5}
+CITY_RADIUS_DEFAULT_KM = 1.5
+CITY_EDGE_KM = 1.0
+# села-тезки великих міст: у текстах – з громадою в дужках, щоб не подумали про обласний центр (1.12: «Запоріжжя»)
+NAMESAKES = {"Запоріжжя", "Ялта", "Одеса", "Херсон", "Харків", "Київ", "Полтава", "Суми", "Миколаїв",
+             "Дніпро", "Житомир", "Чернігів", "Луганськ", "Донецьк", "Маріуполь", "Олександрія"}
+
+
+def _city_on_edge(g) -> str | None:
+    """Місто, якщо ділянка в його межах або не далі 1 км від краю (наближено радіусом)."""
+    global _CITY_POINTS
+    from shapely.geometry import shape
+    if _CITY_POINTS is None:
+        feats = json.loads((DATA / "reference" / "settlements.geojson").read_text())["features"]
+        _CITY_POINTS = [(x["properties"]["ADM4_UA"], shape(x["geometry"]).centroid) for x in feats
+                        if is_city(x["properties"]["ADM4_UA"], x["properties"].get("ADM2_UA"))]
+    from shapely.ops import nearest_points
+    k = math.cos(math.radians(g.centroid.y))
+    best = None
+    for name, pt in _CITY_POINTS:
+        a, b = nearest_points(g, pt)
+        dkm = math.hypot((a.x - b.x) * k, a.y - b.y) * 111
+        lim = CITY_RADIUS_KM.get(name, CITY_RADIUS_DEFAULT_KM) + CITY_EDGE_KM
+        if dkm <= lim and (best is None or dkm < best[0]):
+            best = (dkm, name)
+    return best[1] if best else None
+
+
+def _hromada_center_inside(g) -> str | None:
+    """Якщо в ділянці ≥2 населені пункти і серед них центр громади (код КАТОТТГ …001) – центр громади."""
+    global _ALL_POINTS
+    _nearest_settlement_geom(g)   # завантажує _ALL_POINTS
+    inside = [(n, pt, pc) for n, pt, pc in _ALL_POINTS if g.contains(pt)]
+    if len(inside) < 2:
+        return None
+    centers = [t for t in inside if t[2].endswith("001")]
+    if not centers:
+        return None
+    n, _pt, pc = centers[0]
+    _NAME_PCODE[n] = pc
+    return n
+
+
+def _main_name_w5(g) -> str | None:
+    """Головна назва ділянки за правилами хвилі «назви»: місто на околиці → центр громади → (далі як було)."""
+    try:
+        return _city_on_edge(g) or _hromada_center_inside(g)
+    except Exception as e:  # noqa: BLE001
+        log(f"Назви (хвиля «назви»): {e}")
+        return None
+
+
+def disamb(name: str) -> str:
+    """Тезка великого міста – з громадою в дужках (лише якщо хвиля «назви» увімкнена)."""
+    if WAVE5 and name in NAMESAKES:
+        h = hromada_of(name)
+        if h:
+            return f"{name} ({h})"
+    return name
+
 
 _NAME_PCODE: dict[str, str] = {}
 _HROMADAS: dict[str, str] | None = None
@@ -1671,6 +1740,8 @@ def _mentioned_names(dates: list[str], parts: list, text: str | None = None) -> 
                 alts = [re.escape(stem)]
                 if w.endswith("ка") and len(w) > 4:
                     alts.append(re.escape(w[:-2] + "ц"))
+                if WAVE5 and len(w) > 4 and w[-2:] in ("ів", "їв"):   # 22.12: Кучерів → Кучерового, Часів → Часового
+                    alts.append(re.escape(w[:-2] + ("ов" if w[-2] == "і" else "оєв")))
                 return "(?:" + "|".join(alts) + r")\w{0,3}"
             rx = r"(?<![\w'’ʼ])" + r"\s+".join(word_rx(w) for w in name.split()) + r"(?![\w'’ʼ])"
             pos = [m.start() for m in re.finditer(rx, text)]
@@ -1916,9 +1987,10 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
             # міста лишаються на мапі як орієнтир). Тижневі/місячні – як було: місто в межах 10 км,
             # інакше найближчий пункт (рішення 9.11.2026)
             if len(dates) == 1:
-                name = _nearest_settlement_geom(g)
+                name = (_main_name_w5(g) if WAVE5 else None) or _nearest_settlement_geom(g)
             else:
-                name = _nearest_city_geom(g, max_km=10.0) or _nearest_settlement_geom(g)
+                name = (_nearest_city_geom(g, max_km=10.0) or (_hromada_center_inside(g) if WAVE5 else None)
+                        or _nearest_settlement_geom(g))
             if name:
                 part_name.append((name, g))
                 score[name] = score.get(name, 0) + g.area
@@ -1944,6 +2016,7 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
 
 WAVE2 = os.getenv("WAVE2", "0") == "1"   # хвиля 2: вмикаємо після погодження Юлею прев'ю (5.12.2026)
 WAVE4 = os.getenv("WAVE4", "0") == "1"   # хвиля 21.12 (прев'ю 17.12): підписи Reels ≤400, одна сума, шапка, мінімапа, чернетка 7:30
+WAVE5 = os.getenv("WAVE5", "0") == "1"   # хвиля «назви» 28.12 (прев'ю 23.12): центр громади, місто на околиці, тезки, сторіз усі мапи, звірка, плейлист
 WAVE3 = os.getenv("WAVE3", "0") == "1"   # хвиля 14.12 (прев'ю 10.12): сторіз мапою, спершу деокупація, назви лише з деокупованого, хештеги Reels
 
 
@@ -2353,10 +2426,11 @@ def youtube_text(kind: str, body: list[str], date_label: str, places: list[str],
         tags.pop(); tags_line = ", ".join(tags)
     return "\n".join(["▶️ YouTube Shorts", "", "Назва:", title, "", "Опис:", *desc, "",
                       "Теги (додати в кінець до тегів каналу, нічого не стирати):", tags_line, "",
-                      "Плейлист: «DeepState: зміни на мапі Донеччини та Луганщини» · Не для дітей · Категорія: Новини та політика"])
+                      f"Плейлист: «{YT_PLAYLIST}» · Не для дітей · Категорія: Новини та політика"])
 
 
-REELS_PLAYLIST = "DeepState: зміни на мапі Донеччини"
+REELS_PLAYLIST = "DeepState: мапа Донеччини" if WAVE5 else "DeepState: зміни на мапі Донеччини"   # 22.12: одна назва скрізь (TikTok – до 25 знаків)
+YT_PLAYLIST = REELS_PLAYLIST if WAVE5 else "DeepState: зміни на мапі Донеччини та Луганщини"
 REELS_TAG_SKIP = {"Запоріжжя", "Ялта", "Одеса", "Херсон"}   # села-тезки великих міст – хештег вів би не туди
 
 
@@ -2830,7 +2904,7 @@ def build_summary(kind: str, rows: list[dict], period_start: str, period_end: st
         if body.startswith("– "):   # обидва напрямки – кожен окремим рядком
             lines.append(f"<b>{cfg['short']} {word}:</b>\n{body}{total}")
         else:
-            lines.append(f"<b>{cfg['short']}:</b> {body[0].upper()}{body[1:]}{total}")
+            lines.append(f"<b>{cfg['short']}:</b> {body if WAVE5 else body[0].upper() + body[1:]}{total}")   # 21.12: з малої, як у Threads
         lines.append("")
     # 18.11.2026 (Юля): повідомлення DeepState у підсумках більше не публікуємо
     lines.append(editor_note(kind))
@@ -3748,8 +3822,14 @@ def main() -> int:
     story_map = None
     if WAVE2 and day_map:   # хвиля 2: сторіз з мапою (у тихий день – мапа Донеччини)
         story_map = next((p_ for p_ in (DATA / "map_day_story.jpg", DATA / "map_day_45.jpg") if p_.exists()), None)
-    step("Сторіз", lambda: make_and_post_story(COVER_IMAGE, _date_label(now.date()), story_blocks_daily(results,
-                                                     {k: place_names([today], k) for k in OBLASTS}), map_img=story_map))
+    _sb = story_blocks_daily(results, {k: place_names([today], k) for k in OBLASTS})
+    step("Сторіз", lambda: make_and_post_story(COVER_IMAGE, _date_label(now.date()), _sb, map_img=story_map))
+    if WAVE5 and story_map and day_map:   # 22.12: дві мапи за добу – друга теж окремою сторіз (як у тижневих)
+        for _xm in EXTRA_MAPS.get(day_map, []):
+            _xs = _xm.with_name(_xm.stem + "_story.jpg")
+            if _xs.exists():
+                step("Сторіз (друга мапа)", lambda _xs=_xs: make_and_post_story(COVER_IMAGE, _date_label(now.date()),
+                                                                                  _sb, map_img=_xs))
     if now.date().weekday() == WEEKLY_WEEKDAY and not DRY_RUN:
         step("Маркер Threads", lambda: threads_api.refresh_token(log, alert))
 
