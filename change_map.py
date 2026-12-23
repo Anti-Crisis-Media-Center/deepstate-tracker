@@ -777,6 +777,23 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     def _hits_dot(bb, own):
         return any(not (bb[2] < dx - 7 or bb[0] > dx + 7 or bb[3] < dy - 7 or bb[1] > dy + 7)
                    for n_, (dx, dy) in dot_px.items() if n_ != own)
+    # 23.12 (Юля, 5.12 Федорівка/Веселе, 22.12 Невське/Новолюбівка): дві близькі точки – назви розводимо порівну:
+    # назва верхньої точки трохи вище своєї точки, нижньої – трохи нижче, обидві поруч зі своїми точками.
+    # _bias[назва] – на скільки px зсунути назву від рівня точки (мінус – вгору).
+    _bias = {}
+    if WAVE5:
+        _pp = [(_nm, px(_g.x, _g.y), 34 if _k == "must" else 25)
+               for _k, _grp in (("must", must_pts), ("small", small_pts)) for _c, _d, _nm, _g in _grp]
+        for _i, (_n1, (_x1, _y1), _s1) in enumerate(_pp):
+            for _n2, (_x2, _y2), _s2 in _pp[_i + 1:]:
+                _need = 0.42 * (_s1 + _s2) + 6           # півсуми висоти літер + проміжок
+                _dy = abs(_y1 - _y2)
+                if _dy >= _need or abs(_x1 - _x2) > 160:
+                    continue
+                _b = min(14, round((_need - _dy) / 2))
+                _up, _dn = (_n1, _n2) if _y1 <= _y2 else (_n2, _n1)
+                _bias[_up] = min(_bias.get(_up, 0), -_b)
+                _bias[_dn] = max(_bias.get(_dn, 0), _b)
     def _hits_lbl(bb, _lg=0):
         return any(not (bb[2] + _lg < b[0] or bb[0] - _lg > b[2] or bb[3] + _lg < b[1] or bb[1] - _lg > b[3])
                    for b in boxes)
@@ -815,11 +832,13 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                 _gb = f.getbbox(nm)
                 dy_ = round((_gb[1] + _gb[3]) / 2)
                 # праворуч / ліворуч на кількох висотах (від рівня точки – нижче, вище), далі над і під точкою
-                _vs = [0, 6, -6, 12, -12, 18, -18, 24, -24]
-                # 23.12 (Юля, 22.12 «Іванівка»): на рівні точки, але з трохи більшим відступом – краще, ніж нижче
-                adj = [(c, abs(v_) > 12) for v_ in _vs for g_ in (0, 8)
+                _b0 = _bias.get(nm, 0)
+                _vs = [_b0 + v_ for v_ in (0, 3, -3, 6, -6, 9, -9, 12, -12, 18, -18, 24, -24)]
+                # 23.12 (Юля, 22.12 «Іванівка»): на рівні точки, але з трохи більшим відступом – краще, ніж нижче;
+                # друге поле – наскільки далеко від бажаної висоти (кроки по 6 px): ближче – краще
+                adj = [(c, abs(v_ - _b0) // 6) for v_ in _vs for g_ in (0, 8)
                        for c in ((x + dx_ + g_, y - dy_ + v_), (x - dx_ - g_ - w, y - dy_ + v_))]
-                adj += [((x - w / 2, y - hh - 6), False), ((x - w / 2, y + 10), False)]
+                adj += [((x - w / 2, y - hh - 6), 3), ((x - w / 2, y + 10), 3)]
                 adj = [(c, far) for c, far in adj if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
                        and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
                 _pu = unary_union(patch_px).buffer(-5) if patch_px else None   # сама ділянка (+3 px), без світіння
@@ -827,7 +846,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                     return 0.0 if _pu is None or _pu.is_empty else _pu.intersection(_box(*bb)).area
                 scored = []
                 for i_, ((tx_, ty_), far_) in enumerate(adj):
-                    bb = (tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh)
+                    # 23.12: рамка – по самих літерах (не з запасом на рядок), щоб близькі назви розводились на кілька px
+                    bb = (tx_ - 4, ty_ + _gb[1] - 3, tx_ + w + 4, ty_ + (hh if (is_must and date_marks) else _gb[3] + 3))
                     if _hits_lbl(bb):
                         continue
                     _o = _ov(bb)
@@ -873,7 +893,11 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             if pos is None:
                 continue
             tx, ty = pos
-            boxes.append((tx - 4, ty - 2, tx + w + 4, ty + hh))
+            if WAVE5:
+                _gb2 = f.getbbox(nm)
+                boxes.append((tx - 4, ty + _gb2[1] - 3, tx + w + 4, ty + (hh if (is_must and date_marks) else _gb2[3] + 3)))
+            else:
+                boxes.append((tx - 4, ty - 2, tx + w + 4, ty + hh))
             used.add(nm)
             if WAVE5:
                 dot_px.setdefault(nm, (x, y))
