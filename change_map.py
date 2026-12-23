@@ -777,8 +777,9 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     def _hits_dot(bb, own):
         return any(not (bb[2] < dx - 7 or bb[0] > dx + 7 or bb[3] < dy - 7 or bb[1] > dy + 7)
                    for n_, (dx, dy) in dot_px.items() if n_ != own)
-    def _hits_lbl(bb):
-        return any(not (bb[2] < b[0] or bb[0] > b[2] or bb[3] < b[1] or bb[1] > b[3]) for b in boxes)
+    def _hits_lbl(bb, _lg=0):
+        return any(not (bb[2] + _lg < b[0] or bb[0] - _lg > b[2] or bb[3] + _lg < b[1] or bb[1] - _lg > b[3])
+                   for b in boxes)
     for grp_kind, group in (("must", must_pts), ("small", small_pts), ("city", cities)):
         is_must, is_small = grp_kind == "must", grp_kind == "small"
         for is_city, _, nm, g in group:
@@ -809,27 +810,36 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
                 # (червоні й блакитні), якщо поруч є вільне місце; дві близькі точки – одна назва трохи вище,
                 # друга трохи нижче. Порядок: праворуч, ліворуч, праворуч нижче / ліворуч нижче, праворуч вище /
                 # ліворуч вище, над, під. З дозволених (без чужих назв і точок) – та, що найменше заходить на ділянку.
-                dx_, dy_ = (12, 18) if is_must else (10, 16)
+                dx_ = 12 if is_must else 10
+                # 23.12 (Юля, 22.12 «Іванівка» низько): v=0 – середина самих літер на рівні точки
+                _gb = f.getbbox(nm)
+                dy_ = round((_gb[1] + _gb[3]) / 2)
                 # праворуч / ліворуч на кількох висотах (від рівня точки – нижче, вище), далі над і під точкою
                 _vs = [0, 6, -6, 12, -12, 18, -18, 24, -24]
-                adj = [c for v_ in _vs for c in ((x + dx_, y - dy_ + v_), (x - dx_ - w, y - dy_ + v_))]
-                adj += [(x - w / 2, y - hh - 6), (x - w / 2, y + 10)]
-                adj = [c for c in adj if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
+                # 23.12 (Юля, 22.12 «Іванівка»): на рівні точки, але з трохи більшим відступом – краще, ніж нижче
+                adj = [(c, abs(v_) > 12) for v_ in _vs for g_ in (0, 8)
+                       for c in ((x + dx_ + g_, y - dy_ + v_), (x - dx_ - g_ - w, y - dy_ + v_))]
+                adj += [((x - w / 2, y - hh - 6), False), ((x - w / 2, y + 10), False)]
+                adj = [(c, far) for c, far in adj if ox + 8 <= c[0] and c[0] + w <= ox + mw - 8
                        and top + 8 <= c[1] and c[1] + hh <= top + mh - 8]
                 _pu = unary_union(patch_px).buffer(-5) if patch_px else None   # сама ділянка (+3 px), без світіння
                 def _ov(bb):
                     return 0.0 if _pu is None or _pu.is_empty else _pu.intersection(_box(*bb)).area
                 scored = []
-                for i_, (tx_, ty_) in enumerate(adj):
+                for i_, ((tx_, ty_), far_) in enumerate(adj):
                     bb = (tx_ - 4, ty_ - 2, tx_ + w + 4, ty_ + hh)
                     if _hits_lbl(bb):
                         continue
                     _o = _ov(bb)
                     # спершу – не закрити чужу точку, далі – не заходити на ділянку змін, далі – менше заходить
-                    scored.append((_hits_dot(bb, nm), _o > 80, round(_o / 100), i_, (tx_, ty_)))   # дотик краєм (<80 px²) – не рахуємо
+                    # 23.12 (Юля, 5.12 Бурлацьке, Комишуваха): назва не відходить далеко від точки заради того, щоб
+                    # не зачепити ділянку краєм: близька позиція з малим заходом (≤400 px²) краща за далеку
+                    # 23.12 (Юля, 22.12 «Невське» зливається з «Новолюбівкою»): ближче 8 px до чужої назви – гірше
+                    tight_ = _hits_lbl(bb, 8)
+                    scored.append((_hits_dot(bb, nm), _o > 400, tight_, far_, _o > 80, round(_o / 100), i_, (tx_, ty_)))   # дотик краєм (<80 px²) – не рахуємо
                 scored.sort()
                 if scored and (not scored[0][0] or is_must):
-                    pos = scored[0][4]
+                    pos = scored[0][-1]
                 if pos is None and not is_must:
                     continue
             if pos is None and is_small and nm in near_keep:   # 22.12 (Юля, 11.12 «Світле»): замінене село – над точкою, не на ділянці
