@@ -320,7 +320,16 @@ def facebook(PAGE_ID: str = PAGE_ID):
     posts = get(f"{G}/{PAGE_ID}/posts", fields="id,message,created_time,permalink_url,shares,status_type,"
                 "attachments{media_type,type,target{id}},reactions.summary(true).limit(0),comments.summary(true).limit(0)",
                 since=int(FBIG_SINCE.timestamp()), until=int(FBIG_UNTIL.timestamp()), limit=50, access_token=ptok)
-    for p in posts.get("data", []):
+    fb_data = list(posts.get("data", []))
+    nxt = (posts.get("paging") or {}).get("next")
+    while nxt and len(fb_data) < 400:   # 24.12.2026: за місяць дописів більше за 50 – дочитуємо сторінки
+        try:
+            pg2 = requests.get(nxt, timeout=30).json()
+        except Exception:  # noqa: BLE001
+            break
+        fb_data += pg2.get("data", [])
+        nxt = (pg2.get("paging") or {}).get("next")
+    for p in fb_data:
         eng = ((p.get("reactions") or {}).get("summary", {}).get("total_count", 0)
                + (p.get("comments") or {}).get("summary", {}).get("total_count", 0)
                + (p.get("shares") or {}).get("count", 0))
@@ -342,6 +351,7 @@ def facebook(PAGE_ID: str = PAGE_ID):
         eng = max(0, eng - own)
         att0 = ((p.get("attachments") or {}).get("data") or [{}])[0]
         out["posts"].append({"id": p.get("id"), "text": p.get("message", ""), "url": p.get("permalink_url"),
+                             "created": p.get("created_time", ""),
                              "vid": str((att0.get("target") or {}).get("id") or ""),
                              "reach": reach, "views": views, "eng": eng, "kind": kind, "late": late,
                              "lclicks": _link_clicks(p["id"], ptok),
