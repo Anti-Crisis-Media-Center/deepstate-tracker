@@ -34,7 +34,8 @@
   "2026-12-23": "no-events",
   "2026-12-24": "no-events",
   "2026-12-25": "2026-12-24T18:00+02:00",
-  "2026-12-26": "no-events"
+  "2026-12-26": "no-events",
+  "2026-12-27": "no-events"
  },
  "published": {
   "2026-11-19": "no-events",
@@ -166,18 +167,6 @@
  },
  "seen_cards": {},
  "seen_cal": {
-  "944aekoo5ph7qgqs7quv1bedqs_20261225": {
-   "sig": "3732190440ef",
-   "sec": {
-    "tg": "b217d0e9ecd3",
-    "fb": "5cb6a940be22",
-    "fby": "b843c6fec490",
-    "ig": "6618d720e41f",
-    "topic": "274fa88e23fa",
-    "threads": "e8d81860e304",
-    "stories": "da39a3ee5e6b"
-   }
-  },
   "2j2lfaf3jmo20t72dqc8795mop_20270122": {
    "sig": "f8a83e478403",
    "sec": {}
@@ -233,7 +222,11 @@
   "4vg878a1cuonp69hkqu11foj5t_20270325": {
    "sig": "6475b840aec0",
    "sec": {}
+  },
+  "48te4n9mmc26t7opl2tivjmm62_20270326": {
+   "sig": "1624c51906b4",
+   "sec": {}
   }
  },
- "seen_cal_ts": "2026-12-25T16:00:07Z"
+ "seen_cal_ts": "2026-12-26T16:00:02Z"
 }
