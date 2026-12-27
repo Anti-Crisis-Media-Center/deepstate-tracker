@@ -132,8 +132,8 @@ def lines(A, page_id: str, fmt, log=print) -> list[str]:
         if k not in stats:
             continue
         s = stats[k]
-        line = (f"• {label} – {s['n']} доп., медіана охопл. {fmt(s['reach'])}, "
-                f"переходів на допис {s['visits']:.1f}, разом {fmt(s['sum_v'])}".replace(".", ","))
+        v = f"{s['visits']:.1f}".replace(".", ",")
+        line = f"• {label} – {s['n']} доп., медіана охопл. {fmt(s['reach'])}, переходів на допис {v}, разом {fmt(s['sum_v'])}"
         if k in ok and best_v and best_r:
             r_share = s["reach"] / best_r
             v_share = s["visits"] / best_v
