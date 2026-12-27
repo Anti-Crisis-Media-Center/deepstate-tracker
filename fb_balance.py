@@ -47,8 +47,18 @@ def collect(A, page_id: str) -> list[dict]:
     js = A.get(f"{A.G}/{page_id}/posts", fields="id,message,created_time,permalink_url,status_type,"
                "attachments{media_type,type,url,unshimmed_url,target{id}}",
                since=int(since.timestamp()), until=int(until.timestamp()), limit=100, access_token=ptok)
+    data = list(js.get("data", []))
+    # 27.12.2026: раніше брали лише першу сторінку (100 дописів) – ранні дописи тесту випадали. Тепер – усі сторінки.
+    nxt = (js.get("paging") or {}).get("next")
+    while nxt and len(data) < 1000:
+        try:
+            page = A.requests.get(nxt, timeout=40).json()
+        except Exception:  # noqa: BLE001
+            break
+        data += page.get("data", [])
+        nxt = (page.get("paging") or {}).get("next")
     out = []
-    for p in js.get("data", []):
+    for p in data:
         rec = {"id": p.get("id"), "text": p.get("message", ""), "url": p.get("permalink_url")}
         if any(test(rec) for _, test in A.RUBRICS):
             continue
