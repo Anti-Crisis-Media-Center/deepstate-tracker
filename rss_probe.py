@@ -1,16 +1,12 @@
-"""28.12.2026: службова – свіжість RSS acmc.ua/feed (Make не бачить нових новин). Лише заголовки, дати, кеш-заголовки."""
-import requests, re, time
-for ua in ["Make/production", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36"]:
-    for url in ["https://acmc.ua/feed/", f"https://acmc.ua/feed/?nocache={int(time.time())}"]:
+"""28.12.2026: службова – чи живий сервер acmc.ua за Cloudflare. Лише статуси."""
+import requests, time
+t = int(time.time())
+for url in ["https://acmc.ua/", f"https://acmc.ua/?nc={t}", "https://acmc.ua/wp-login.php", f"https://acmc.ua/wp-json/?nc={t}",
+            f"https://acmc.ua/feed/?nc={t}", "https://acmc.ua/robots.txt", f"https://acmc.ua/sitemap_index.xml?nc={t}"]:
+    for i in range(2):
         try:
-            r = requests.get(url, headers={"User-Agent": ua, "Accept-Encoding": "gzip"}, timeout=40)
+            s = time.time(); r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 Chrome/120"}, timeout=40)
+            print(url, r.status_code, r.headers.get("cf-cache-status"), f"{time.time()-s:.1f}s", r.headers.get("server"))
         except Exception as e:
-            print(ua[:12], url, "ERR", e); continue
-        h = r.headers
-        print("===", ua[:12], url, r.status_code, "len", len(r.content))
-        for k in ["content-type", "cf-cache-status", "age", "cache-control", "last-modified", "expires", "date"]:
-            print("  ", k, h.get(k))
-        print("   lastBuildDate", re.findall(r"<lastBuildDate>(.*?)</lastBuildDate>", r.text)[:1])
-        items = re.findall(r"<item>.*?<title>(.*?)</title>.*?<pubDate>(.*?)</pubDate>", r.text, re.S)
-        for t, d in items[:8]:
-            print("   ", d, "|", t[:80])
+            print(url, "ERR", type(e).__name__)
+        time.sleep(2)
