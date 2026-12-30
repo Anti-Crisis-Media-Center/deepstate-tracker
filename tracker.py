@@ -953,6 +953,17 @@ FB_YELLOW_TELEGRAM_LINK = os.getenv("FB_YELLOW_TELEGRAM_LINK", "").strip() or FB
 YOUTUBE_TELEGRAM_LINK = os.getenv("YOUTUBE_TELEGRAM_LINK", "https://t.me/acmc_ua").strip() or "https://t.me/acmc_ua"
 FB_COMMENT = f"Telegram-канал Антикризового медіа-центру: {FB_TELEGRAM_LINK}"
 FB_YELLOW_COMMENT = f"Telegram-канал Антикризового медіа-центру: {FB_YELLOW_TELEGRAM_LINK}"   # коротко: картка з логотипом з’являється сама (16.11.2026)
+# міні-хвиля 4.01 (рішення Юлі 22.12): добові у FB кличуть підписатися на СТОРІНКУ, без першого коментаря;
+# тижневі й місячні – той самий заклик + перший коментар із Telegram (як у Threads)
+FB_PAGE_CTA = "Підписуйтеся на сторінку, аби щоранку бачити зміни на мапі Донеччини."
+FB_SUMMARY_COMMENT = f"Більше деталей – щоранку о 8:00 у нашому Telegram: {FB_TELEGRAM_LINK}"
+FB_YELLOW_SUMMARY_COMMENT = f"Більше деталей – щоранку о 8:00 у нашому Telegram: {FB_YELLOW_TELEGRAM_LINK}"
+
+
+def fb_summary_comment(yellow: bool) -> str:
+    if WAVE6:
+        return FB_YELLOW_SUMMARY_COMMENT if yellow else FB_SUMMARY_COMMENT
+    return FB_YELLOW_COMMENT if yellow else FB_COMMENT
 
 
 def near_phrase(names: list[str], villages: list[str]) -> str:
@@ -1036,6 +1047,8 @@ def build_fb_teaser(day: str, results: dict, names: dict | None = None, cta: str
     # був останнім рядком і показував на коментар. Threads – як було (без рядка джерела, рішення 24.11)
     if cta in (FB_YELLOW_CTA, FB_WHITE_CTA):
         lines += ["", SOURCE_LINE]
+        if WAVE6:   # міні-хвиля 4.01: добовий у FB – заклик підписатися на сторінку, без коментаря з Telegram
+            cta = FB_PAGE_CTA
     lines += ["", cta or SUB_CTA]
     return "\n".join(lines)
 
@@ -1075,7 +1088,7 @@ def build_fb_summary_teaser(kind: str, rows: list[dict], label: str | None = Non
     if all(l.endswith("без змін.") for l in lines[2:] if l):
         lines = [title, "", f"Донеччина й Луганщина: за {word} на мапі DeepState без змін."]
     # один заклик – у Telegram (23.11.2026, варіант Б); «повний перелік» прибрано: перелік тепер у самому дописі
-    lines += ["", SOURCE_LINE, "", FB_WHITE_CTA]   # 1.12.2026: джерело перед закликом (👇 – останнім рядком)
+    lines += ["", SOURCE_LINE, "", FB_PAGE_CTA if WAVE6 else FB_WHITE_CTA]   # 1.12.2026: джерело перед закликом (👇 – останнім рядком)
     return "\n".join(lines)
 
 
@@ -1120,7 +1133,7 @@ def build_yellow_summary(kind: str, rows: list[dict], label: str | None = None) 
         paras = [f"Донеччина й Луганщина: за {word} на мапі DeepState без змін."]
     else:
         paras += [f"{where[k][0].upper()}{where[k][1:]} змін немає." for k in quiet]
-    return "\n\n".join([title, *paras, SOURCE_LINE, FB_YELLOW_CTA])   # 1.12.2026: джерело перед закликом
+    return "\n\n".join([title, *paras, SOURCE_LINE, FB_PAGE_CTA if WAVE6 else FB_YELLOW_CTA])   # 1.12.2026: джерело перед закликом
 
 
 FB_GRAPH = "https://graph.facebook.com/" + (os.getenv("FB_GRAPH_VERSION", "v24.0").strip() or "v24.0")
@@ -1199,14 +1212,15 @@ def post_facebook(text: str, image: Path, page_id: str | None = None, comment: s
     page_id=None – біла сторінка; extra_images – друга мапа (тоді допис із кількома фото).
     Повертає True, якщо Facebook налаштований і пост вийшов."""
     page_id, page_token = fb_page_credentials(page_id)
-    comment = comment or FB_COMMENT
+    if comment is not False:   # False – без першого коментаря (міні-хвиля 4.01, добові)
+        comment = comment or FB_COMMENT
     if not page_id or not page_token:
         return False
     if not FB_POSTS:
         log(f"{label}: дописи вимкнено (FB_POSTS=0), лише сторіз.")
         return True
     if DRY_RUN:
-        log(f"DRY_RUN – у {label} не публікується. Текст:\n" + text + "\n💬 " + comment)
+        log(f"DRY_RUN – у {label} не публікується. Текст:\n" + text + ("\n💬 " + comment if comment else ""))
         return True
     try:
         extra = [Path(x) for x in (extra_images or []) if x and Path(x).exists()]
@@ -1232,7 +1246,7 @@ def post_facebook(text: str, image: Path, page_id: str | None = None, comment: s
         post_id = js.get("post_id") or js.get("id")
         log(f"Пост у {label} опубліковано: {post_id}")
         c = requests.post(f"{FB_GRAPH}/{post_id}/comments",
-                          data={"message": comment, "access_token": page_token}, timeout=60).json()
+                          data={"message": comment, "access_token": page_token}, timeout=60).json() if comment else {}
         if "error" in c:
             log(f"Коментар у {label} не додано: {c['error'].get('message')}")
             alert(f"Пост у {label} вийшов, але перший коментар не додано: {c['error'].get('message')}")
@@ -1243,19 +1257,20 @@ def post_facebook(text: str, image: Path, page_id: str | None = None, comment: s
         return False  # тоді send_fb_teaser надішле готовий тизер у службовий чат
 
 
-def post_fb_yellow(text: str, image: Path, day: str, extra_images: list | None = None) -> None:
+def post_fb_yellow(text: str, image: Path, day: str, extra_images: list | None = None, comment=None) -> None:
     """Жовта сторінка FB (з 25.11.2026): мапа + короткий текст + перший коментар-посилання на Telegram
     («FB DeepState жовта»). Збій – у «Помилки» з текстом для ручної публікації."""
     if not FB_YELLOW or day < FB_YELLOW_FROM:
         log(f"Жовта FB: ще не ввімкнено (з {FB_YELLOW_FROM}).")
         return
-    if not post_facebook(text, image, FB_YELLOW_PAGE_ID, FB_YELLOW_COMMENT, extra_images, label="жовта FB"):
+    comment = FB_YELLOW_COMMENT if comment is None else comment
+    if not post_facebook(text, image, FB_YELLOW_PAGE_ID, comment, extra_images, label="жовта FB"):
         token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
         chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
         if token and chat_id and not DRY_RUN:
             tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_ERRORS,
                                       "text": "📒 Жовта FB – текст для ручної публікації:\n\n" + text
-                                              + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT,
+                                              + ("\n\n💬 Перший коментар:\n" + comment if comment else ""),
                                       "disable_web_page_preview": "true"})
 
 
@@ -1274,7 +1289,7 @@ def send_yellow_reels_text(text: str, day: str) -> None:
     if not FB_YELLOW or day < FB_YELLOW_FROM:
         return
     msg = ("📒 Жовта FB – місячний Reels ВРУЧНУ о 12:00 (відео – вище в цій гілці, те саме, що для TikTok). "
-           "Без хештегів. Текст:\n\n" + text + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT)
+           "Без хештегів. Текст:\n\n" + text + "\n\n💬 Перший коментар:\n" + fb_summary_comment(True))
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
     if DRY_RUN or not token or not chat_id:
@@ -1284,10 +1299,10 @@ def send_yellow_reels_text(text: str, day: str) -> None:
                               "disable_web_page_preview": "true"})
 
 
-def send_fb_teaser(text: str, image: Path) -> None:
+def send_fb_teaser(text: str, image: Path, comment=None) -> None:
     """Тизер для Facebook: якщо є секрети Facebook – публікує автоматично,
     інакше надсилає готовий текст у службовий чат. Помилка тут не зупиняє бота."""
-    if post_facebook(text, image):
+    if post_facebook(text, image, None, comment):
         return
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
@@ -2022,6 +2037,7 @@ def place_names(dates: list[str], key: str = "donetsk", n: int | None = None) ->
 WAVE2 = os.getenv("WAVE2", "0") == "1"   # хвиля 2: вмикаємо після погодження Юлею прев'ю (5.12.2026)
 WAVE4 = os.getenv("WAVE4", "0") == "1"   # хвиля 21.12 (прев'ю 17.12): підписи Reels ≤400, одна сума, шапка, мінімапа, чернетка 7:30
 WAVE5 = os.getenv("WAVE5", "0") == "1"   # хвиля «назви» 28.12 (прев'ю 23.12): центр громади, місто на околиці, тезки, сторіз усі мапи, звірка, плейлист
+WAVE6 = os.getenv("WAVE6", "0") == "1"   # міні-хвиля 4.01 (прев'ю 30.12): мапи за ділянками, заклики FB, перший кадр відео, підпис жовтої Reels ≤200
 WAVE3 = os.getenv("WAVE3", "0") == "1"   # хвиля 14.12 (прев'ю 10.12): сторіз мапою, спершу деокупація, назви лише з деокупованого, хештеги Reels
 
 
@@ -2459,6 +2475,48 @@ def reels_hashtags(rows: list[dict]) -> str:
     return " ".join(dict.fromkeys(tags))
 
 
+YELLOW_REELS_MAX = 200   # міні-хвиля 4.01 (Юля 28.12): порада Meta в статистиці жовтої Reels 21.12 – підпис 100–200 знаків
+
+
+def yellow_reels_caption(kind: str, rows: list[dict], topic: str, tags: str) -> str:
+    """Короткий підпис Reels на жовтій (≤200 знаків разом із хештегами): тема, «Поблизу: …», рядок Луганщини
+    (якщо там зміни), джерело, 2–3 хештеги. Заклик у Telegram – лише в першому коментарі. Скорочуємо по черзі:
+    назви з кінця (лишається одна), хештеги до двох, «За даними DeepStateMap» → «DeepStateMap»."""
+    dates = [r["date"] for r in rows]
+    nm = place_names(dates, "donetsk")
+    rank = [n for n in (getattr(nm, "by_area", None) or list(nm)) if n in nm] or list(nm)
+    first = [x for x in ([n for n in rank if n in getattr(nm, "deocc", [])][:1] + [n for n in rank if n in getattr(nm, "occ", [])][:1])]
+    names = list(dict.fromkeys(first + rank))[:3]
+    lug = ""
+    o_, f_ = _period_totals(rows, "luhansk")
+    if f_ >= 0.01 or o_ >= 0.01:
+        v, w = (f_, "деокупованими") if f_ >= o_ else (o_, "окупованими")
+        lug = f"Луганщина: {fmt_km2(v)} км² {w}."
+    tg_ = tags.split()[:3]
+    src = SOURCE_LINE
+
+    def build() -> str:
+        mid = " ".join(x for x in [("Поблизу: " + ", ".join(names) + ".") if names else "", lug] if x)
+        return "\n\n".join(x for x in [topic, mid, src, " ".join(tg_)] if x)
+    text = build()
+    while len(text) > YELLOW_REELS_MAX and len(names) > 2:
+        names = names[:-1]
+        text = build()
+    while len(text) > YELLOW_REELS_MAX and len(tg_) > 2:
+        tg_ = tg_[:-1]
+        text = build()
+    while len(text) > YELLOW_REELS_MAX and len(names) > 1:
+        names = names[:-1]
+        text = build()
+    if len(text) > YELLOW_REELS_MAX:
+        src = "DeepStateMap"
+        text = build()
+    if len(text) > YELLOW_REELS_MAX and names:
+        names = []
+        text = build()
+    return text
+
+
 def reels_texts_for(kind: str, rows: list[dict], label: str | None, fb_text: str, ig_text: str,
                     yellow_manual: bool) -> dict:
     """Тексти для гілки «Рілзи» (Instagram, біла й жовта FB). З хвилею 14.12 (п. 7, 7а, 7б): перший рядок –
@@ -2471,12 +2529,15 @@ def reels_texts_for(kind: str, rows: list[dict], label: str | None, fb_text: str
     body = lambda t: t.split("\n", 1)[1].lstrip("\n") if "\n" in t else t   # noqa: E731 – без старого заголовка
     loc = "📍 Розташування: Донецька область"
     pl = f"📋 Додати в список відтворення: «{REELS_PLAYLIST}»"
-    ig = "\n\n".join([topic, body(fb_text).replace(FB_WHITE_CTA, SUB_CTA_IG).replace(f"\n\n{SOURCE_LINE}", ""), tags])
+    ig = "\n\n".join([topic, body(fb_text).replace(FB_WHITE_CTA, SUB_CTA_IG).replace(FB_PAGE_CTA, SUB_CTA_IG)
+                       .replace(f"\n\n{SOURCE_LINE}", ""), tags])
     white, yel = "\n\n".join([topic, body(fb_text), tags]), "\n\n".join([topic, body(yellow), tags])
     if WAVE4:   # 9.12 (п. 8, порада FB «Скоротіть субтитри»): кожен підпис Reels – до 400 знаків, хештеги не чіпаємо
         if kind == "month":
             ig = ig.replace(SUB_CTA_IG, SUB_CTA_IG.replace("щотижня", "щомісяця"))
         ig, white, yel = (fit_reels_caption(t, tags) for t in (ig, white, yel))
+    if WAVE6:   # міні-хвиля 4.01: жовта – короткий підпис ≤200; біла й Instagram – як були (до 400), щоб порівняти
+        yel = yellow_reels_caption(kind, rows, topic, tags)
     return {"instagram": ig, "white": white,
             "yellow": yel, "yellow_manual": yellow_manual,
             "notes": {"instagram": [loc], "white": [loc, pl], "yellow": [loc, pl]}}
@@ -2484,6 +2545,7 @@ def reels_texts_for(kind: str, rows: list[dict], label: str | None, fb_text: str
 
 REELS_MAX = 400
 REELS_SHORT_CTA = "Щоранку о 8:00 – подробиці в Telegram, посилання в коментарі 👇"
+REELS_SHORT_PAGE_CTA = "Підписуйтеся на сторінку, аби бачити зміни щоранку."   # міні-хвиля 4.01
 
 
 def fit_reels_caption(text: str, tags: str, limit: int = REELS_MAX) -> str:
@@ -2496,6 +2558,7 @@ def fit_reels_caption(text: str, tags: str, limit: int = REELS_MAX) -> str:
         return text
     for long_cta in (FB_WHITE_CTA, FB_YELLOW_CTA):
         text = text.replace(long_cta, REELS_SHORT_CTA)
+    text = text.replace(FB_PAGE_CTA, REELS_SHORT_PAGE_CTA)
     if len(text) > limit:
         text = text.replace("Найближчі населені пункти: ", "Поблизу: ")
     body, sep, tail = text.rpartition(tags) if tags and tags in text else (text, "", "")
@@ -2523,6 +2586,14 @@ def fit_reels_caption(text: str, tags: str, limit: int = REELS_MAX) -> str:
         body = body.replace("DeepState позначив деокупованими", "позначено деокупованими").replace(
             "DeepState позначив окупованими", "позначено окупованими")
     trim(False)
+    if WAVE6 and len(body + sep + tail) > limit:
+        # міні-хвиля 4.01: ліміт 400 тепер дотримуємо завжди (Meta: «якісний підпис 10–400 символів»; біла Reels 28.12 –
+        # 433). Перший рядок (тема) не чіпаємо; у решті – «за тиждень/місяць» (період уже в темі) і «позначено»
+        head_, _, rest_ = body.partition("\n")
+        rest_ = re.sub(r"\s*за (?:тиждень|місяць)(?=[\s:])", "", rest_)
+        if len(head_ + "\n" + rest_ + sep + tail) > limit:
+            rest_ = rest_.replace(" позначено ", " ")
+        body = head_ + "\n" + rest_
     return body + sep + tail
 
 
@@ -2589,8 +2660,9 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
                        if sj.exists() else [])
                 st_ = [x for x in st_ if x[0].exists() and x[2].exists()]
                 key_ = MAP_OBLAST.get(str(m_), "donetsk")
-                segs.append({"base": vb, "full": vf, "steps": st_ or None,
-                             "intro": f"{'Луганщина' if key_ == 'luhansk' else 'Донеччина'} на мапі DeepState"})
+                intro_ = (f"{'Луганщина' if key_ == 'luhansk' else 'Донеччина'} на мапі DeepState" if key_ != "both"
+                          else "Донеччина й Луганщина на мапі DeepState")   # міні-хвиля 4.01: ділянка на межі
+                segs.append({"base": vb, "full": vf, "steps": st_ or None, "intro": intro_})
             video = make_video(first, None, change_map_img, end_card, DATA / "tiktok_video.mp4", segments=segs)
         except Exception as e:  # noqa: BLE001
             log(f"Відео для TikTok/Shorts: не вдалося – {e}")
@@ -2621,10 +2693,10 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
         msgs.append(("▶️ YOUTUBE – SHORTS", yt))
         if texts.get("yellow"):
             msgs.append(("📒 FACEBOOK – ЖОВТА СТОРІНКА" + (" (вручну о 12:00)" if texts.get("yellow_manual") else ""),
-                         texts["yellow"] + "\n\n💬 Перший коментар:\n" + FB_YELLOW_COMMENT + nt("yellow")))
+                         texts["yellow"] + "\n\n💬 Перший коментар:\n" + fb_summary_comment(True) + nt("yellow")))
         if texts.get("white"):
             msgs.append(("📘 FACEBOOK – БІЛА СТОРІНКА",
-                         texts["white"] + "\n\n💬 Перший коментар:\n" + FB_COMMENT + nt("white")))
+                         texts["white"] + "\n\n💬 Перший коментар:\n" + fb_summary_comment(False) + nt("white")))
         for head, body_ in msgs:
             tg("sendMessage", token, {"chat_id": chat_id, "message_thread_id": THREAD_TIKTOK,
                                       "text": f"{head}\n━━━━━━━━━━\n\n{body_}", "disable_web_page_preview": "true"})
@@ -2990,7 +3062,7 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
 
         fb_text = build_fb_summary_teaser(s["kind"], rows, s.get("label"))
         if SUMMARY_CARDS_WHITE_IG:   # 6.12.2026 (Юля): поки Reels вручну – картки на білу й в Instagram не ставимо
-            step("Facebook", lambda: send_fb_teaser(fb_text, s["image"]))   # фірмова обкладинка (рішення Юлі 9.11)
+            step("Facebook", lambda: send_fb_teaser(fb_text, s["image"], fb_summary_comment(False)))   # фірмова обкладинка (рішення Юлі 9.11)
         else:
             log("Біла FB: тижневий/місячний – лише Reels вручну (SUMMARY_CARDS_WHITE_IG=0), обкладинку не ставимо.")
         step("Threads", lambda: threads_api.post(fb_text, s["image"], log, alert, DRY_RUN,
@@ -3002,9 +3074,10 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
         if not yellow_reels:
             step("Жовта FB", lambda: post_fb_yellow(build_yellow_summary(s["kind"], rows, s.get("label")),
                                                     (ig_version(mp) if mp else None) or s["image"], today,
-                                                    [ig_version(x) for x in EXTRA_MAPS.get(mp, [])] if mp else None))
+                                                    [ig_version(x) for x in EXTRA_MAPS.get(mp, [])] if mp else None,
+                                                    fb_summary_comment(True)))
         # Instagram (запасний підпис, доки Reels не публікується автоматично – хвиля 2): заклик підписатися
-        ig_text = (fb_text.replace(FB_WHITE_CTA, SUB_CTA_IG) + "\n\n"
+        ig_text = (fb_text.replace(FB_WHITE_CTA, SUB_CTA_IG).replace(FB_PAGE_CTA, SUB_CTA_IG) + "\n\n"
                    + _tiktok_tags(_rows_places(rows), _rows_luhansk_changed(rows), text=fb_text))
         if SUMMARY_CARDS_WHITE_IG:
             step("Instagram", lambda: ig_api.post(FB_GRAPH, *fb_page_credentials(), ig_text, s["image"], log, alert,
@@ -3152,10 +3225,168 @@ def _apportion_groups(kind: str, dates: list[str], groups: list, totals: dict | 
     return out
 
 
+MAX_MAPS = 3   # міні-хвиля 4.01 (Юля 28.12): не більше 3 мап; найдрібніші ділянки – до найближчої мапи
+
+
+def _map_clusters(dates: list[str], oblast_km2: dict) -> list[dict] | None:
+    """Міні-хвиля 4.01 (Юля 28.12): мапи за ДІЛЯНКАМИ, а не за областями. Зміни ближчі ~35 км одна до одної –
+    одна мапа, навіть через межу областей; далекі – окремі мапи; не більше MAX_MAPS. Порядок: спершу мапа з
+    деокупацією, далі – більша. [{"keys": [головна область, …], "geom": …, "area": …}] або None (змін немає)."""
+    import change_map
+    from shapely.ops import unary_union
+    from shapely.affinity import scale as _scale
+    files = [CHANGES_DIR / f"{d}.geojson" for d in dates]
+    parts = []   # (область, полігон, деокупація?)
+    for k in OBLASTS:
+        if abs(oblast_km2.get(k) or 0) < 0.01 and change_map.breakdown(files, k)["occupied"] < 0.01 \
+                and change_map.breakdown(files, k)["deoccupied"] < 0.01:
+            continue
+        steps = change_map._load_steps(files, k)
+        if not steps:
+            continue
+        red_, blue_, _ = change_map._timeline(steps)
+        free_, _g = change_map._split(blue_, change_map._grey_changes(files, k))
+        u = unary_union([g for o, f in steps for g in o + f])
+        for p in getattr(u, "geoms", [u]):
+            if not p.is_empty:
+                parts.append((k, p, free_ is not None and p.intersects(free_)))
+    if not parts:
+        return None
+    k_ = math.cos(math.radians(unary_union([p for _, p, _ in parts]).centroid.y))
+    km = lambda g: _scale(g, xfact=111.32 * k_, yfact=110.57, origin=(0, 0))   # noqa: E731
+    kmg = [km(p) for _, p, _ in parts]
+    clusters: list[list[int]] = []
+    for i in range(len(parts)):
+        hit = [c for c in clusters if any(kmg[i].distance(kmg[j]) < SPLIT_KM for j in c)]
+        clusters = [c for c in clusters if c not in hit] + [[i] + [j for c in hit for j in c]]
+    while len(clusters) > MAX_MAPS:   # найдрібніша група – до найближчої
+        clusters.sort(key=lambda c: sum(parts[j][1].area for j in c))
+        small, rest = clusters[0], clusters[1:]
+        near = min(rest, key=lambda c: min(kmg[a].distance(kmg[b]) for a in small for b in c))
+        clusters = [c for c in rest if c is not near] + [near + small]
+    out = []
+    for c in clusters:
+        by_key: dict = {}
+        for j in c:
+            by_key[parts[j][0]] = by_key.get(parts[j][0], 0) + parts[j][1].area
+        out.append({"keys": sorted(by_key, key=lambda x: -by_key[x]), "geom": unary_union([parts[j][1] for j in c]),
+                    "area": sum(by_key.values()), "deocc": any(parts[j][2] for j in c)})
+    out.sort(key=lambda g: (not g["deocc"], -g["area"]))
+    return out
+
+
+def _split_files_multi(dates: list[str], keys: list[str], group, tag: str) -> list[Path]:
+    """Як _split_files, але з ділянками кількох областей (мапа ділянки на межі)."""
+    from shapely.geometry import shape
+    out_dir = DATA / "split"
+    out_dir.mkdir(exist_ok=True)
+    out = []
+    area = group.buffer(0.02)
+    for d in dates:
+        src = CHANGES_DIR / f"{d}.geojson"
+        dst = out_dir / f"{tag}_{d}.geojson"
+        feats = []
+        if src.exists():
+            feats = [f for f in json.loads(src.read_text())["features"]
+                     if f["properties"].get("oblast") in keys and shape(f["geometry"]).intersects(area)]
+        dst.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+        out.append(dst)
+    return out
+
+
+def _cluster_names(dates: list[str], keys: list[str], grp, has: dict) -> "Names":
+    """Назви для мапи ділянки: із загального списку кожної області – лише ті, що поруч із цією ділянкою."""
+    if _ALL_POINTS is None:
+        _nearest_settlement_geom(grp)
+    pts = {}
+    for nm, pt, *_ in (_ALL_POINTS or []):
+        if nm not in pts or grp.distance(pt) < grp.distance(pts[nm]):
+            pts[nm] = pt
+    allc, occ, deocc = [], [], []
+    for k in keys:
+        pn = place_names(dates, k)
+        cand = [n for n in pn if n in pts and grp.distance(pts[n]) < 0.15] or (list(pn) if len(keys) == 1 else [])
+        oa, da = getattr(pn, "occ", []), getattr(pn, "deocc", [])
+        ho, hd = has[k]
+        cand = [n for n in cand if not ((n in da and n not in oa and not hd) or (n in oa and n not in da and not ho))]
+        allc += [n for n in cand if n not in allc]
+        occ += [x for x in oa if x in cand and ho]
+        deocc += [x for x in da if x in cand and hd]
+    nm_ = Names(allc)
+    nm_.occ, nm_.deocc = occ, deocc
+    return nm_
+
+
+def _make_cluster_maps(kind: str, dates: list[str], oblast_km2: dict, oblast_places: dict, out_name: str,
+                       areas, totals, clusters: list[dict]) -> Path | None:
+    import change_map
+    files_all = [CHANGES_DIR / f"{d}.geojson" for d in dates]
+    per = []   # для кожної мапи: файли, {область: [окупація, деокупація]}
+    for i, c in enumerate(clusters):
+        fl = _split_files_multi(dates, c["keys"], c["geom"], f"c{i + 1}")
+        per.append((fl, {k: [change_map.breakdown(fl, k)["occupied"], change_map.breakdown(fl, k)["deoccupied"]]
+                         for k in c["keys"]}))
+    # частини кожної області між мапами – так, щоб сума точно дорівнювала цифрі в тексті (як _apportion_groups)
+    for k in OBLASTS:
+        idx = [i for i, (_, bd) in enumerate(per) if k in bd]
+        if len(idx) < 2:
+            if idx and totals and k in totals:
+                per[idx[0]][1][k] = list(totals[k])
+            continue
+        full = change_map.breakdown(files_all, k)
+        tot = totals[k] if (totals and k in totals) else (full["occupied"], full["deoccupied"])
+        for j, t in enumerate(tot):
+            fixed = _apportion([per[i][1][k][j] for i in idx], t)
+            if fixed:
+                for i, v in zip(idx, fixed):
+                    per[i][1][k][j] = v
+    paths = []
+    for i, (c, (fl, bd)) in enumerate(zip(clusters, per)):
+        name_i = out_name if i == 0 else out_name.replace(".jpg", f"_{i + 1}.jpg")
+        keys = [k for k in c["keys"] if bd[k][0] >= 0.01 or bd[k][1] >= 0.01] or c["keys"][:1]
+        key = keys[0]
+        has = {k: (bd[k][0] >= 0.01, bd[k][1] >= 0.01) for k in keys}
+        nm_i = _cluster_names(dates, keys, c["geom"], has)
+        net = round(bd[key][0] - bd[key][1], 2)
+        if abs(net) < 0.01:   # обидва напрямки порівну – мапа однаково потрібна
+            net = bd[key][0] if bd[key][0] >= 0.01 else -bd[key][1]
+        cross = None
+        if len(keys) > 1:
+            rows = []
+            for k in keys:   # спершу деокупація; якщо в області обидва напрямки – більший
+                o_, f_ = bd[k]
+                rows.append((OBLASTS[k]["short"], f"{fmt_km2(f_ if f_ >= o_ else o_)} км²",
+                             "деокупованими" if f_ >= o_ else "окупованими"))
+            rows.sort(key=lambda r: r[2] != "деокупованими")
+            cross = {"rows": rows}
+        mp = _make_one_map(kind, dates, {key: net}, oblast_places, name_i, areas,
+                           {key: tuple(bd[key])}, key_override=key, files_override=fl, pn_override=nm_i,
+                           video=True, cross=cross)
+        if mp:
+            paths.append(mp)
+    if not paths:
+        return None
+    if len(paths) > 1:
+        EXTRA_MAPS[paths[0]] = paths[1:]
+        log(f"Мапи за ділянками: {', '.join(p.name for p in paths)}")
+    return paths[0]
+
+
 def make_change_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: dict, out_name: str,
                     areas: list[str] | None = None, totals: dict | None = None) -> Path | None:
     """Мапа змін; якщо змінились обидві області або ділянки далеко одна від одної – дві мапи окремими
     картинками повного розміру (друга – у EXTRA_MAPS[головна]). Склеювати в одну не будемо (Юля 22.11)."""
+    if WAVE6:
+        try:
+            cl = _map_clusters(dates, oblast_km2)
+        except Exception as e:  # noqa: BLE001
+            log(f"Мапи за ділянками: не вдалося – {e}; як раніше")
+            cl = None
+        if cl is not None and not (len(cl) == 1 and len(cl[0]["keys"]) == 1):
+            return _make_cluster_maps(kind, dates, oblast_km2, oblast_places, out_name, areas, totals, cl)
+        if cl is not None:   # одна ділянка в одній області – звичайна одна мапа
+            return _make_one_map(kind, dates, {cl[0]["keys"][0]: oblast_km2.get(cl[0]["keys"][0]) or 0},
+                                 oblast_places, out_name, areas, totals, key_override=cl[0]["keys"][0])
     groups = _map_groups(dates, oblast_km2)
     if len(groups) < 2:
         mp = _make_one_map(kind, dates, oblast_km2, oblast_places, out_name, areas, totals)
@@ -3206,7 +3437,8 @@ def make_change_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places
 
 def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: dict, out_name: str,
                   areas: list[str] | None = None, totals: dict | None = None, key_override: str | None = None,
-                  files_override: list | None = None, pn_override=None, video: bool = True) -> Path | None:
+                  files_override: list | None = None, pn_override=None, video: bool = True,
+                  cross: dict | None = None) -> Path | None:
     """Мапа нових ділянок за добу/період. oblast_km2: {key: км² (додатне – окупованими)}."""
     try:
         import change_map
@@ -3264,6 +3496,9 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             vkw = {"vhead": True, "intro": f"{OBLASTS[key]['short']} на мапі DeepState", "small_inside": True,
                    "vnum": 48}   # Юля 5.12: цифра – на рівні з назвами, не більша
             sub_card, vkw["date_line"] = split_period(sub)
+            if cross:   # міні-хвиля 4.01: ділянка на межі – одна мапа обох областей, цифра кожної окремим рядком
+                vkw.update({"intro": "Донеччина й Луганщина на мапі DeepState", "obl_rows": cross["rows"],
+                            "span_both": True})
         if kind != "day" and video and os.getenv("NO_VIDEO_FRAMES") != "1":   # кадри для відео TikTok/Shorts
             frames = [("_base_v.jpg", {"show_new": False}), ("_v.jpg", {})]
             # 1–2. ділянки «позначили й зняли» блимають по черзі: червоним, потім блакитним (або навпаки)
@@ -3300,7 +3535,7 @@ def _make_one_map(kind: str, dates: list[str], oblast_km2: dict, oblast_places: 
             (DATA / out_name.replace(".jpg", "_steps.json")).write_text(json.dumps(
                 [[out_name.replace(".jpg", f"_step{i + 1}_v.jpg"), sec, out_name.replace(".jpg", f"_step{i + 1}_off_v.jpg")]
                  for i, sec in enumerate(secs)]))
-            MAP_OBLAST[str(DATA / out_name)] = key
+            MAP_OBLAST[str(DATA / out_name)] = "both" if cross else key
             # 28.11.2026 (Юля): у шапці – 3 пункти з найбільшою площею змін (було – перші 3 міста, а на
             # кінцевому кадрі – інші 4 назви); на кінцевому кадрі – усі назви з мапи
             _rank = getattr(pn, "by_area", None) or getattr(place_names(dates, key), "by_area", None) or list(pn or [])
@@ -3800,7 +4035,7 @@ def main() -> int:
                                                  image_url=threads_url_for(day_map) if (WAVE2 and day_map) else None))
     else:
         if FB_DAILY_POSTS:   # щоденні дописи в стрічку білої сторінки вимкнено (рішення Юлі 9.11)
-            step("Facebook", lambda: send_fb_teaser(fb_text, day_map or COVER_IMAGE))
+            step("Facebook", lambda: send_fb_teaser(fb_text, day_map or COVER_IMAGE, False if WAVE6 else None))
         else:
             log("Facebook: щоденні дописи в стрічку вимкнено (FB_DAILY_POSTS=0), лише сторіз.")
         step("Threads", lambda: threads_api.post(fb_text, COVER_IMAGE, log, alert, DRY_RUN,
@@ -3814,10 +4049,11 @@ def main() -> int:
     if map_changed:
         step("Жовта FB", lambda: post_fb_yellow(build_fb_teaser(fmt_date(today), results, yellow_names, FB_YELLOW_CTA),
                                                 ig_version(day_map) or COVER_IMAGE, today,
-                                                [ig_version(x) for x in EXTRA_MAPS.get(day_map, [])] if day_map else None))
+                                                [ig_version(x) for x in EXTRA_MAPS.get(day_map, [])] if day_map else None,
+                                                False if WAVE6 else None))
     elif FB_YELLOW_QUIET:
         step("Жовта FB", lambda: post_fb_yellow(build_fb_teaser(fmt_date(today), results, {}, FB_YELLOW_CTA),
-                                                COVER_IMAGE, today))
+                                                COVER_IMAGE, today, None, False if WAVE6 else None))
     step("TikTok-позначка", lambda: tiktok_daily_flag(results, grey))
     if not quiet and IG_DAILY_POSTS:   # у стрічку Instagram щодня не публікуємо – лише сторіз (рішення Юлі 9.11)
         step("Instagram", lambda: ig_api.post(FB_GRAPH, *fb_page_credentials(),

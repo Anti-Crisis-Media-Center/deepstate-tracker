@@ -169,7 +169,7 @@ def test_yellow_week_text():
     t = tracker.build_yellow_summary("week", rows)
     assert t.startswith("Тиждень на мапі DeepState\n\n")
     assert "– стільки DeepState позначив окупованими на Донеччині." in t
-    assert "На Луганщині змін немає." in t and t.endswith(tracker.FB_YELLOW_CTA)
+    assert "На Луганщині змін немає." in t and t.endswith(tracker.FB_PAGE_CTA if tracker.WAVE6 else tracker.FB_YELLOW_CTA)
 
 
 def test_youtube_title_hook_first():

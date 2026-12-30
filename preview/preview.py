@@ -131,6 +131,8 @@ def pics(item: dict) -> None:
                    f"«DeepState: зміни за добу, {label}»")
         _photo(mp.with_name(mp.stem + "_45.jpg"),
                "Threads / жовта FB (4:5):\n\n" + T.build_fb_teaser(label, res, names, T.SUB_CTA))
+        if T.WAVE6:   # 30.12: добовий на жовтій – новий заклик, без першого коментаря
+            say("Жовта FB (добовий), без першого коментаря:\n\n" + T.build_fb_teaser(label, res, names, T.FB_YELLOW_CTA))
         sm = next((x for x in (T.DATA / "map_day_story.jpg", T.DATA / "map_day_45.jpg") if x.exists()), None)
         T.make_and_post_story(T.COVER_IMAGE, T._date_label(date.fromisoformat(d)), [], map_img=sm)
         _photo(T.DATA / "story.jpg", f"Сторіз {label} (біла й жовта FB, Instagram)")
@@ -204,7 +206,7 @@ def summary(item: dict) -> None:
         _photo(T.DATA / "story.jpg", f"4) Сторіз {i + 1} (біла, жовта FB, Instagram) – мапою замість обкладинки")
     os.environ.pop("STORY_PREVIEW", None)
     say("5) Відео й тексти для «Рілзів» (тема першим рядком, хештеги, розташування, плейлист):")
-    ig_text = (fb_text.replace(T.FB_WHITE_CTA, T.SUB_CTA_IG) + "\n\n"
+    ig_text = (fb_text.replace(T.FB_WHITE_CTA, T.SUB_CTA_IG).replace(T.FB_PAGE_CTA, T.SUB_CTA_IG) + "\n\n"
                + T._tiktok_tags(T._rows_places(rows), T._rows_luhansk_changed(rows), text=fb_text))
     T.send_tiktok_pack(kind, rows, cover, story_date, start, mp,
                        T.reels_texts_for(kind, rows, label, fb_text, ig_text, False))
@@ -223,6 +225,12 @@ def main() -> None:
         os.environ["WAVE4"] = "1"
         T.WAVE4 = CM.WAVE4 = True
         import video as VD   # noqa: F401 – читає change_map.WAVE4
+    if req.get("wave5"):   # 30.12: хвиля «назви» (увімкнена 27.12) – прев'ю має малювати так само, як бот
+        os.environ["WAVE5"] = "1"
+        T.WAVE5 = CM.WAVE5 = True
+    if req.get("wave6"):   # 30.12: міні-хвиля 4.01 – мапи за ділянками, заклики FB, перший кадр відео, жовта Reels ≤200
+        os.environ["WAVE6"] = "1"
+        T.WAVE6 = CM.WAVE6 = True
     if not req.get("to_reels"):   # 1.12.2026: "to_reels": true – пакет іде в «Рілзи» (заміна стертого), інакше в тести
         T.THREAD_TIKTOK = T.THREAD_TESTS
     today = date.today().isoformat()

@@ -20,6 +20,7 @@ from shapely.geometry import Polygon
 WAVE2 = os.getenv("WAVE2", "0") == "1"
 WAVE3 = os.getenv("WAVE3", "0") == "1"
 WAVE5 = os.getenv("WAVE5", "0") == "1"   # хвиля «назви» 28.12
+WAVE6 = os.getenv("WAVE6", "0") == "1"   # міні-хвиля 4.01: мапи за ділянками (обидві області на одній мапі), перший кадр відео
 WAVE4 = os.getenv("WAVE4", "0") == "1"   # хвиля 21.12 (п. 7): сталі розміри шапки – цифра 52, заголовок 44, назви 40   # хвиля 14.12: спершу деокупація (рядок деокупації в шапці – першим)
 
 ROOT = Path(__file__).resolve().parent
@@ -353,7 +354,8 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
            frame_override=None, head_color=None, inset: bool | None = None,
            must_label: list | None = None, blue_label: list | None = None,
            red_label: list | None = None, vhead: bool = False, vnum: int = 64,
-           intro: str | None = None, small_inside: bool = False, date_line: str | None = None) -> Path | None:
+           intro: str | None = None, small_inside: bool = False, date_line: str | None = None,
+           obl_rows: list | None = None, span_both: bool = False) -> Path | None:
     """upto – для кадрів відео: показати стан після перших upto днів зі змінами, причому зміни днів
     since..upto (поточний крок) – їхнім кольором (червоним чи блакитним), навіть якщо потім їх знімуть.
     upto=None – підсумок періоду: червоне, блакитне й контур ділянок «позначили й зняли».
@@ -364,11 +366,16 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     portrait = H != size and not vertical   # 4:5 (1080×1350) – Threads/Instagram: як квадрат, лише вища мапа
     # хвиля 2 (5.12.2026): шапка мапи-картинки в стилі відео – спершу цифра, потім «Поблизу: назви» (білі)
     vh = vertical or vhead
+    # міні-хвиля 4.01: мапа ділянки на межі областей – два рядки «Донеччина: … / Луганщина: …» (obl_rows)
+    _tr = _two_rows(subtitle) or bool(obl_rows)
     steps = _load_steps(change_files, oblast_key) if change_files else []
     if not steps and frame_override is None:
         return None
     if steps:
         allg = [g for o, f in steps for g in o + f]
+        if span_both:   # міні-хвиля 4.01: кадр і підписи – по ділянках обох областей
+            allg += [g for k_ in ("donetsk", "luhansk") if k_ != oblast_key
+                     for o, f in _load_steps(change_files, k_) for g in o + f]
         new = unary_union(allg)   # для кадру й підписів
     else:   # день без змін (макет 24.11.2026): кадр – уся лінія фронту, нових ділянок немає
         new = frame_override.centroid.buffer(1e-7)
@@ -464,20 +471,20 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         # праворуч ~170 px – кнопки лайків і коментарів, тож мапа вужча й притиснута ліворуч
         v_sub_y = 440   # 30.11.2026: було 300; усе опущено на ~140 px, щоб рядок над шапкою не зрізався в стрічці FB 4:5
         v_names_y = v_sub_y + 66 + 22      # цифра у відео – велика (64 px), назви – дрібніші (Юля 24.11.2026)
-        if _two_rows(subtitle):           # окупація й деокупація – дві цифри двома рядками (Юля 27.11.2026)
+        if _tr:           # окупація й деокупація – дві цифри двома рядками (Юля 27.11.2026)
             v_names_y += 74
         if vhead:   # хвиля 2 (Юля 6.12): шапка відео – ті самі розміри й відступи, що на картках
             v_sub_y = V_INTRO_Y + 106 if date_line else V_INTRO_Y + 56
-            v_names_y = v_sub_y + vnum + 34 + ((vnum + 10) if _two_rows(subtitle) else 0)
+            v_names_y = v_sub_y + vnum + 34 + ((vnum + 10) if _tr else 0)
         top, bottom = max(640, v_names_y + len(t_lines) * (t_size + 10) + 20), 480
         if WAVE4 and vhead and intro:   # хвиля 21.12: у відео – ті самі розміри й рівні проміжки, що на картках
-            _hb = head_baselines(i_lines, i_size, bool(date_line), (i_size if subtitle == "Без змін" else vnum), _two_rows(subtitle), bool(title), t_size,
+            _hb = head_baselines(i_lines, i_size, bool(date_line), (i_size if subtitle == "Без змін" else vnum), _tr, bool(title), t_size,
                                  top=V_INTRO_Y)
             v_sub_y = _hb["num"][0] - vnum
             num_step = (_hb["num"][1] - _hb["num"][0]) if len(_hb["num"]) > 1 else vnum + 10
             if title:
                 v_names_y = _hb["names"] - _font("800", t_size).getmetrics()[0]
-            _hb_fix = head_baselines(i_lines, i_size, bool(date_line), vnum, _two_rows(subtitle), True, NEAR_SIZE,
+            _hb_fix = head_baselines(i_lines, i_size, bool(date_line), vnum, _tr, True, NEAR_SIZE,
                                      top=V_INTRO_Y)
             v_sub_y = _quiet_sub_y(_hb, _hb_fix, subtitle, title, i_size, vnum, v_sub_y)
             top = max(640, int(max(_hb["bottom"], _hb_fix["bottom"])) + 20)
@@ -487,10 +494,10 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         # хвиля 2: як у відео, але без полів під інтерфейс – цифра зверху, під нею назви, далі мапа
         v_sub_y = 34 + (56 if intro else 0) + (50 if date_line else 0)   # «Донеччина на мапі DeepState» – першим рядком, як у відео
         v_names_y = v_sub_y + vnum + 34
-        if _two_rows(subtitle):
+        if _tr:
             v_names_y += vnum + 10
         if WAVE4 and intro:   # більший заголовок (44), можливо у два рядки; рівні проміжки між рядками (Юля 16.12)
-            _hb = head_baselines(i_lines, i_size, bool(date_line), (i_size if subtitle == "Без змін" else vnum), _two_rows(subtitle), bool(title), t_size)
+            _hb = head_baselines(i_lines, i_size, bool(date_line), (i_size if subtitle == "Без змін" else vnum), _tr, bool(title), t_size)
             v_sub_y = _hb["num"][0] - vnum              # цифра малюється на базовій лінії v_sub_y + vnum
             num_step = (_hb["num"][1] - _hb["num"][0]) if len(_hb["num"]) > 1 else vnum + 10
             if title:
@@ -499,7 +506,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         if WAVE4 and intro:
             # 16.12.2026 (Юля): шапка завжди заввишки як у день змін (4 рядки) – мапа однакового розміру й на тому
             # самому місці в тихі дні й дні змін (сторіз поруч не «стрибають»); «Без змін» – посередині вільного місця
-            _hb_fix = head_baselines(i_lines, i_size, bool(date_line), vnum, _two_rows(subtitle), True, NEAR_SIZE)
+            _hb_fix = head_baselines(i_lines, i_size, bool(date_line), vnum, _tr, True, NEAR_SIZE)
             v_sub_y = _quiet_sub_y(_hb, _hb_fix, subtitle, title, i_size, vnum, v_sub_y)
             top = int(max(_hb["bottom"], _hb_fix["bottom"])) + 34
         bottom = 125 + LEG_ROW * (len(leg_rows) - 1) if WAVE2 else 125
@@ -573,6 +580,12 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         if occ_ch:
             add = unary_union(occ_ch).difference(occ)
             grey_bg = add if unk is None else unk.union(add)
+        if WAVE6 and grey_ch is not None and grey_bg is not None:
+            # міні-хвиля 4.01 (Юля 28.12): ділянка, що за період перейшла з окупованої в сіру зону, у кадрі «до змін» –
+            # бордова (окупована, як була); сіріє лише в кадрі свого кроку (c_grey/hl_grey нижче). Було: сіра одразу
+            grey_bg = grey_bg.difference(grey_ch)
+    if WAVE6 and (upto is not None or not show_new) and xo_grey is not None and grey_bg is not None:
+        grey_bg = grey_bg.difference(xo_grey)   # те саме для частини сусідньої області на мапі ділянки на межі
     if grey_bg is not None and not grey_bg.is_empty:
         poly(grey_bg, fill=GREY)
     # межі областей – тонкий світлий пунктир, завжди (навіть якщо сусідньої області в кадрі лише смужка; Юля 22.11)
@@ -1119,7 +1132,21 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         ssz = 30
         while ssz > 26 and d.textlength(subtitle, font=_font("500", ssz)) > hw:
             ssz -= 2
-    if vh and _two_rows(subtitle):
+    if vh and obl_rows:
+        # міні-хвиля 4.01 (Юля 28.12): ділянка на межі – «Донеччина: 50,13 км² позначено деокупованими» /
+        # «Луганщина: 16,80 км² позначено деокупованими»; назва області звичайним шрифтом, цифра й слово – жирні
+        rows_ = [[(f"{lab}: ", "r", WHITE), (num, "n", WHITE), (" позначено ", "r", WHITE), (wd, "b", WHITE)]
+                 for lab, num, wd in obl_rows[:2]]
+        nb, rs = vnum, 38
+        _fw = lambda k_, nb_, rs_: _font("800", nb_) if k_ == "n" else _font("800" if k_ == "b" else "500", rs_)
+        while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:
+            nb, rs = nb - 4, max(28, rs - 2)
+        for ri, r_ in enumerate(rows_):
+            yb, xx = v_sub_y + vnum + ri * (num_step if (WAVE4 and intro and vhead) else (vnum + 10)), ox
+            for t_, k_, col_ in r_:
+                d.text((xx, yb), t_, font=_fw(k_, nb, rs), fill=col_, anchor="ls")
+                xx += d.textlength(t_, font=_fw(k_, nb, rs))
+    elif vh and _tr:
         # 27.11.2026 (Юля): «каша» з двох цифр в одному рядку – тепер два однакові рядки, вирівняні ліворуч:
         # «35,95 км² позначено окупованими за тиждень 16–23.11» / «1,66 км² – деокупованими»; цифри білі
         import re as _re3
