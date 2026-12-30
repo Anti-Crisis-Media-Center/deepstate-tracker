@@ -38,7 +38,8 @@
   "2026-12-27": "no-events",
   "2026-12-28": "no-events",
   "2026-12-29": "no-events",
-  "2026-12-30": "no-events"
+  "2026-12-30": "no-events",
+  "2026-12-31": "no-events"
  },
  "published": {
   "2026-11-19": "no-events",
@@ -172,19 +173,59 @@
    "stories": "опубліковано: Facebook біла, Facebook жовта, Instagram"
   }
  },
- "seen_cards": {},
+ "seen_cards": {
+  "1V1HLVQuCsviTlA3BNcVSMUTO7SClKoxO": {
+   "1YLniaIM-OKEWrESl32AnBwXzWBRu3rPo": "2026-12-30T12:53:42.349Z",
+   "11J6PuhY7kocdN7h2t9DU94aFoMGO6CXq": "2026-12-30T12:53:37.573Z",
+   "1eH4a1Fp-h0xnupYC1MeCB-w6GQov-kBu": "2026-12-28T15:38:54.221Z"
+  },
+  "1eKrfulCpMevMKkeYiHTgW7FsBCQw4pLe": {},
+  "1Kz-xbGTlkFxApd1RXrOVvQaXF-cqa6tq": {},
+  "1c01d5Qjpldszzer29Li_Z91j9lHIKCWj": {},
+  "1XIwpDXtrIzPxnX2WtE49jMnroyIMioMB": {},
+  "1InqL_WZNXacOl8DFsJhWVqQTxYI3ydxP": {},
+  "1iWGZaAjid8m0OkVk0NYs4xqDrPldSAII": {
+   "1kDilfIX1A89UfGTEejD56cUtwo7qx3fu": "2026-12-30T12:57:28.245Z",
+   "1xXqVzpv4AoMRMpJNBEhiGGr5he3fMmSC": "2026-12-30T12:57:18.616Z",
+   "1JmVLzub4k45tTAAhgzoGNw8xPiZK12Ir": "2026-12-30T12:57:10.452Z"
+  }
+ },
  "seen_cal": {
   "2j2lfaf3jmo20t72dqc8795mop_20270122": {
-   "sig": "f8a83e478403",
-   "sec": {}
+   "sig": "6535ee4dcca1",
+   "sec": {
+    "tg": "67040e5cb431",
+    "fb": "53bfb323865a",
+    "fby": "df7fa3e807fc",
+    "ig": "8a005aa3bd02",
+    "topic": "d2ab3dc3d291",
+    "threads": "552acb1b5928",
+    "stories": "da39a3ee5e6b"
+   }
   },
   "0f7le3drdqpgptcpgkpmck8ivr_20270127": {
-   "sig": "3d5dc56de517",
-   "sec": {}
+   "sig": "6c62ab3269a4",
+   "sec": {
+    "tg": "3c740c11adbf",
+    "fb": "04fbb9139a06",
+    "fby": "8340a033a7e8",
+    "ig": "62069f050fe4",
+    "topic": "47ee69357ed4",
+    "threads": "22d3514f7719",
+    "stories": "da39a3ee5e6b"
+   }
   },
   "1g2uskvun871ov5s3k099fgccu_20270129": {
-   "sig": "92fe5948cfb2",
-   "sec": {}
+   "sig": "dcfba47a42d8",
+   "sec": {
+    "tg": "474fe81e6f87",
+    "fb": "161d97ac33ca",
+    "fby": "f138c9a2dfc1",
+    "ig": "e5c805272e3a",
+    "topic": "749c9cbdc6fd",
+    "threads": "92f99d20f295",
+    "stories": "da39a3ee5e6b"
+   }
   },
   "754l03iv5rekhq65b96pilvaho_20270219": {
    "sig": "c3d3a8264c50",
@@ -233,7 +274,55 @@
   "48te4n9mmc26t7opl2tivjmm62_20270326": {
    "sig": "1624c51906b4",
    "sec": {}
+  },
+  "158s8r26hfh9dnp5qp2qevlhjo_20270101": {
+   "sig": "4ea8e942d43d",
+   "sec": {
+    "tg": "96335af3bf7e",
+    "fb": "8a224eb1baf3",
+    "fby": "9f0799feb7a5",
+    "ig": "de13b8428148",
+    "topic": "5e6e20eccf01",
+    "threads": "aea7a7597eb6",
+    "stories": "da39a3ee5e6b"
+   }
+  },
+  "a3qs55ib6l22rnco7d1usb0np4_20270113": {
+   "sig": "13c7a42fbee3",
+   "sec": {
+    "tg": "2120e7de6087",
+    "fb": "9b4b12ab7291",
+    "fby": "e0b2e4ca98d2",
+    "ig": "3b83e270772b",
+    "topic": "eb6e96da886c",
+    "threads": "3272e3acf300",
+    "stories": "da39a3ee5e6b"
+   }
+  },
+  "q55ccffejj707tsk9vrg0ss68s_20270120": {
+   "sig": "8c42e8a9b47b",
+   "sec": {
+    "tg": "0e2247a31bec",
+    "fb": "cbfd305e3a47",
+    "fby": "4ccd56b105cb",
+    "ig": "21e1cdf98af9",
+    "topic": "4687a235c778",
+    "threads": "5734f439fc4f",
+    "stories": "da39a3ee5e6b"
+   }
+  },
+  "oeume01hvrr7l9qi9anu02d8f8_20270124": {
+   "sig": "b4c112303d56",
+   "sec": {
+    "tg": "914c4a28cea2",
+    "fb": "fd8c6fea4cf2",
+    "fby": "220a7e5c0f9a",
+    "ig": "886c33a061af",
+    "topic": "d939522059da",
+    "threads": "dfa1f8f2ac0c",
+    "stories": "da39a3ee5e6b"
+   }
   }
  },
- "seen_cal_ts": "2026-12-29T16:00:04Z"
+ "seen_cal_ts": "2026-12-30T16:00:04Z"
 }
