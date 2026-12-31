@@ -47,6 +47,7 @@ FRAME = (70, 84, 120)        # тонка рамка навколо мапи
 OBL_LABEL = (165, 176, 205)  # підписи областей – дрібніше за назви міст; 24.11.2026: світліші (контраст із підконтрольною 5,3:1, було 4,5)
 LOGO = ROOT / "assets" / "logo_white.png"   # знак АКМЦ зліва вгорі на кожній мапі (рішення Юлі 21.11.2026)
 LOGO_W = 100                  # ширина знака на 1080 px (24.11.2026: у півтора раза менший, був 150)
+OBL_W = os.getenv("OBL_W") or ("600" if WAVE6 else "500")   # міні-хвиля 4.01, п. 6 (Юля 31.12): назви областей трохи жирніші
 OBL_NAMES = {"UA14": "ДОНЕЦЬКА ОБЛАСТЬ", "UA44": "ЛУГАНСЬКА ОБЛАСТЬ", "UA63": "ХАРКІВСЬКА ОБЛАСТЬ",
              "UA12": "ДНІПРОПЕТРОВСЬКА ОБЛАСТЬ", "UA23": "ЗАПОРІЗЬКА ОБЛАСТЬ"}
 LAST_FLAGS: list[str] = []    # після render(): що не вдалося (назву з тексту не підписано тощо) – для перевірки
@@ -983,7 +984,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
             else:
                 tries = [(fs_, words) for fs_ in (22, 19, 16)]
             for fs, words in tries:
-                fo = _font("500", fs)
+                fo = _font(OBL_W, fs)
                 lw = max(d.textlength(w_, font=fo) for w_ in words)
                 lh = (fs + 6) * len(words)
                 ipb = ip.buffer(-8)
