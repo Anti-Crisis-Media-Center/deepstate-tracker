@@ -797,9 +797,14 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     if WAVE5:
         _pp = [(_nm, px(_g.x, _g.y), 34 if _k == "must" else 25)
                for _k, _grp in (("must", must_pts), ("small", small_pts)) for _c, _d, _nm, _g in _grp]
+        _cty = {c_[2] for c_ in cities} if WAVE6 else set()
+        if WAVE6:   # міні-хвиля 4.01 (Юля 31.12, «Мирноград» піднято, «Покровськ» на рівні точки): міста-орієнтири – теж порівну
+            _pp += [(_nm, px(_g.x, _g.y), 26) for _c, _d, _nm, _g in cities]
         for _i, (_n1, (_x1, _y1), _s1) in enumerate(_pp):
             for _n2, (_x2, _y2), _s2 in _pp[_i + 1:]:
                 _need = 0.42 * (_s1 + _s2) + 6           # півсуми висоти літер + проміжок
+                if WAVE6 and (_n1 in _cty or _n2 in _cty):
+                    _need += 14   # 31.12: з містом – більший запас: назви не ближче 8 px + повітря
                 _dy = abs(_y1 - _y2)
                 if _dy >= _need or abs(_x1 - _x2) > 160:
                     continue
