@@ -1,5 +1,5 @@
 import ga4
-fmt = lambda n: f"{n:,}".replace(",", " ")
+fmt = lambda n: f"{int(n):,}".replace(",", " ")
 def delta(c, p):
     if not p: return ""
     d = round((c - p) / p * 100)
