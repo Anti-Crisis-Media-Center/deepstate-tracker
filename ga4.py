@@ -84,26 +84,42 @@ LAST_BOTS: dict = {}   # для тривоги в «Помилки» після 
 
 
 def _bot_filter() -> dict:
-    return {"andGroup": {"expressions": [
-        {"filter": {"fieldName": "sessionSource", "stringFilter": {"value": "(direct)", "matchType": "EXACT"}}},
-        {"filter": {"fieldName": "deviceCategory", "stringFilter": {"value": "desktop", "matchType": "EXACT"}}},
-        {"notExpression": {"filter": {"fieldName": "country", "stringFilter": {"value": "Ukraine", "matchType": "EXACT"}}}},
+    """Групи, де живуть боти (сесії без жодної дії в них рахуємо як «схожі на ботів»):
+    1) напряму, з комп'ютера, не з України (9.12.2026);
+    2) «з ukr.net», але не з України (1.01.2027: з кінця жовтня боти маскуються під переходи ukr.net –
+       закордонні «з ukr.net» мали 64–72% залучених до жовтня, 14% у грудні; справжні читачі ukr.net – з України)."""
+    not_ua = {"notExpression": {"filter": {"fieldName": "country", "stringFilter": {"value": "Ukraine", "matchType": "EXACT"}}}}
+    return {"orGroup": {"expressions": [
+        {"andGroup": {"expressions": [
+            {"filter": {"fieldName": "sessionSource", "stringFilter": {"value": "(direct)", "matchType": "EXACT"}}},
+            {"filter": {"fieldName": "deviceCategory", "stringFilter": {"value": "desktop", "matchType": "EXACT"}}},
+            not_ua]}},
+        {"andGroup": {"expressions": [
+            {"filter": {"fieldName": "sessionSource", "stringFilter": {"value": "ukr.net", "matchType": "CONTAINS"}}},
+            not_ua]}},
     ]}}
 
 
 def bot_stats(start: str, end: str, total: int, tok: str) -> dict:
-    """Скільки відвідувань схожі на ботів: без взаємодії, напряму, з комп'ютера, не з України."""
+    """Скільки відвідувань схожі на ботів: без жодної дії, у групах із _bot_filter. Окремо – скільки з них «з ukr.net»."""
     rng = [{"startDate": start, "endDate": end}]
-    by_c = run_report({"dateRanges": rng, "dimensions": [{"name": "country"}],
+    by_c = run_report({"dateRanges": rng, "dimensions": [{"name": "country"}, {"name": "sessionSource"}],
                        "metrics": [{"name": "sessions"}, {"name": "engagedSessions"}],
-                       "dimensionFilter": _bot_filter(), "limit": 50}, tok)
-    countries = sorted(((c, int(n) - int(e)) for c, n, e in rows(by_c)), key=lambda x: -x[1])
-    bots = sum(n for _, n in countries)
+                       "dimensionFilter": _bot_filter(), "limit": 500}, tok)
+    per_c: dict[str, int] = {}
+    ukr = 0
+    for c, src, n, e in rows(by_c):
+        k = int(n) - int(e)
+        per_c[c] = per_c.get(c, 0) + k
+        if "ukr.net" in src.lower():
+            ukr += k
+    countries = sorted(per_c.items(), key=lambda x: -x[1])
+    bots = sum(per_c.values())
     by_p = run_report({"dateRanges": rng, "dimensions": [{"name": "landingPage"}],
                        "metrics": [{"name": "sessions"}, {"name": "engagedSessions"}],
                        "dimensionFilter": _bot_filter(), "limit": 20}, tok)
     pages = sorted(((p, int(n) - int(e)) for p, n, e in rows(by_p)), key=lambda x: -x[1])
-    return {"bots": bots, "share": round(bots / total * 100) if total else 0,
+    return {"bots": bots, "share": round(bots / total * 100) if total else 0, "ukr": ukr, "direct": bots - ukr,
             "countries": [COUNTRY_UA.get(c, c) for c, n in countries[:3] if n > 0],
             "page": pages[0] if pages and pages[0][1] > 0 else None}
 
@@ -115,7 +131,8 @@ def bot_line(b: dict, prev: dict | None, fmt) -> str:
     # 9.12.2026 (Юля): завжди жовтий трикутник – щоб помітно; на різкий стрибок – ще й позначка «різкий стрибок»
     line = (f"⚠️ Схоже на ботів{' – <b>різкий стрибок!</b>' if grow else ''}: {fmt(b['bots'])} відвідувань ({b['share']}%)"
             + (f", попередній період – {prev['share']}%" if prev is not None else "")
-            + (f"; переважно {', '.join(b['countries'])}" if b["countries"] else ""))
+            + (f"; переважно {', '.join(b['countries'])}" if b["countries"] else "")
+            + " (ознаки: з-за кордону, з комп'ютера або «з ukr.net», 0 секунд, жодної дії на сторінці)")
     if b["page"] and b["page"][1] >= max(20, b["bots"] * 0.2):
         import html as _h
         line += f"; найбільше на {_h.escape(b['page'][0])} ({fmt(b['page'][1])})"
@@ -142,7 +159,7 @@ def _group(source: str, medium: str) -> str:
         return "Threads"
     if s == "(direct)":
         return "Напряму (Telegram, Viber, закладки)"
-    if s == "ukr.net":
+    if "ukr.net" in s:
         return "ukr.net"
     if s == "news.google.com" or "news.google" in s:
         return "Google News"
@@ -250,15 +267,21 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
     per = f"{end:%d.%m}" if days == 1 else f"{start:%d.%m}–{end:%d.%m}"
     # 9.12.2026 (Юля: «як каша») – пронумеровані розділи з порожнім рядком між ними, списки замість полотна
     sections: list[tuple[str, list[str]]] = []
-    visits = [f"• Усього: <b>{fmt(c[0])}</b>{delta(c[0], p[0])}",
-              f"• Читачі: {fmt(c[1])}{delta(c[1], p[1])}",
+    visits = [f"• Усього за Google Analytics: <b>{fmt(c[0])}</b>{delta(c[0], p[0])}",
+              f"• Користувачі (пристрої) за Google Analytics: {fmt(c[1])}{delta(c[1], p[1])}",
               f"• Перегляди сторінок: {fmt(c[2])}{delta(c[2], p[2])}"]
     try:
         b = bot_stats(start.isoformat(), end.isoformat(), c[0], tok)
         pb = bot_stats(pstart.isoformat(), pend.isoformat(), p[0] or 0, tok) if p[0] else None
         if b["bots"]:
-            visits.insert(1, f"• Без схожих на ботів ≈ <b>{fmt(c[0] - b['bots'])}</b>")
+            pr = (p[0] - pb["bots"]) if (p[0] and pb) else None
+            visits.insert(1, f"• ✅ Реальні читачі (без схожих на ботів) ≈ <b>{fmt(c[0] - b['bots'])}</b>{delta(c[0] - b['bots'], pr)}")
         visits.append(bot_line(b, pb, fmt))
+        if part == "full" and b["bots"]:
+            visits.append("ℹ️ Донорам і рекламодавцям показуємо «реальних читачів». Боти – це відвідування без жодної дії "
+                          "(0 секунд, жодного кліку) з-за кордону з комп'ютера напряму або під виглядом ukr.net. "
+                          "Справжні читачі ukr.net – з України, їх не відкидаємо. Цифра приблизна: частина ботів "
+                          "вдає людей краще, частина людей іде за 2 секунди.")
         LAST_BOTS.update({"cur": b, "prev": pb, "per": per})
     except Exception as e:  # noqa: BLE001
         log(f"GA4: боти – помилка {e}")
@@ -276,9 +299,13 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
                 where = "«Із ШІ-асистентів»" if name.startswith("ШІ") else "«Агрегатори і Google»"
                 line += (f" – деталі нижче, у {where}" if part == "full"
                          else " – деталі в «💛 Що заходить»")
-            if name.startswith("Напряму") and bots_n:   # боти рахуються лише серед «напряму» – див. _bot_filter
-                line = (f"• {name} – {fmt(n)} ({round(n / total * 100)}%), ⚠️ з них схожі на ботів ≈ {fmt(bots_n)}; "
-                        f"справжніх ≈ {fmt(max(n - bots_n, 0))}")
+            cur_b = (LAST_BOTS.get("cur") or {}) if bots_n else {}
+            if name.startswith("Напряму") and cur_b.get("direct"):   # боти – див. _bot_filter
+                line = (f"• {name} – {fmt(n)} ({round(n / total * 100)}%), ⚠️ з них схожі на ботів ≈ {fmt(cur_b['direct'])}; "
+                        f"справжніх ≈ {fmt(max(n - cur_b['direct'], 0))}")
+            if name == "ukr.net" and cur_b.get("ukr"):
+                line = (f"• {name} – {fmt(n)} ({round(n / total * 100)}%), ⚠️ з них схожі на ботів ≈ {fmt(cur_b['ukr'])}; "
+                        f"справжніх ≈ {fmt(max(n - cur_b['ukr'], 0))}")
             src_lines.append(line)
         sections.append(("Звідки прийшли", src_lines))
     marks = rows(utm)
@@ -331,7 +358,14 @@ def site_section(days: int, fmt, delta, log=print, part: str = "full", show_titl
                                         "dimensionFilter": {"filter": {"fieldName": "sessionSource", "stringFilter": {
                                             "value": "ukr.net", "matchType": "CONTAINS"}}}}, tok))
                 p_uk = int(p_uk[0][0]) if p_uk else None
-                agg += [f"🟦 ukr.net ({per}): відвідування – <b>{fmt(n_uk)}</b>{delta(n_uk, p_uk)}", "", "Що читали:"]
+                ub = (LAST_BOTS.get("cur") or {}).get("ukr", 0) if LAST_BOTS.get("per") == per else 0
+                agg += [f"🟦 ukr.net ({per}): відвідування з ботами – <b>{fmt(n_uk)}</b>{delta(n_uk, p_uk)}"]
+                if ub:
+                    agg += [f"  ✅ чисті (реальні читачі) ≈ <b>{fmt(max(n_uk - ub, 0))}</b>",
+                            f"  ⚠️ схожі на ботів ≈ {fmt(ub)} ({round(ub / n_uk * 100) if n_uk else 0}%) – з-за кордону, 0 секунд, жодної дії"]
+                agg += ["  Звірка: кліки за ці дні – у кабінеті ukr.net (у Тані). До статті зазвичай доходить 74–75% кліків: "
+                        "частина людей закриває сторінку до завантаження або читає текст на самому ukr.net.",
+                        "", "Що читали:"]
                 for i, (title, path, n) in enumerate(uk, 1):
                     t = _clean_title(title)
                     t = t[:65] + ("…" if len(t) > 65 else "")
