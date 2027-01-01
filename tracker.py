@@ -1880,6 +1880,23 @@ def localize_messages(messages: list[dict], date: str, results: dict) -> list[di
         out.append({**m, "text": f"Повідомлено {what} поблизу: {', '.join(names)}.", "retold": True})
     return out
 
+def _mostly_foreign(text: str, ours: list[str]) -> bool:
+    """1.01.2027: «звільнили Водяне, Аниськине… поблизу Вільхуватки та Купиного… Устинівки та Шев'яківки» –
+    Харківщина, але Водяне є й на Донеччині, Устинівка – на Луганщині. Якщо більшість назв у повідомленні
+    не з наших областей, це тезки – повідомлення про іншу область."""
+    words = []
+    for mt in re.finditer(r"(?<![\w'’ʼ])[А-ЯІЇЄҐ][а-яіїєґ'’ʼ-]{2,}", text):
+        if mt.group(0) in _MSG_STOP:
+            continue
+        if mt.start() == 0 or text[max(0, mt.start() - 2):mt.start()].strip() in (".", "!", "?", ":"):
+            continue   # перше слово речення
+        words.append(mt.group(0))
+    if not words:
+        return False
+    mine = sum(1 for w in words if any(re.fullmatch(_name_rx(nm.split()[0]), w) for nm in ours))
+    return mine * 2 < len(words)
+
+
 def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: str, places: list,
                         grey: dict | None = None, oblasts: dict | None = None) -> tuple[list, list]:
     """Звірка мапи з повідомленнями DeepState (хвиля 2, увімкнено 3.12.2026). Внутрішня – читачі не бачать.
@@ -1905,9 +1922,14 @@ def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: 
         if oblasts and not any(_mentioned_names([date], [poly], m["text"]) for poly in oblasts.values()):
             log(f"Звірка: {m['time']:%d.%m %H:%M} – назва не з наших областей, пропускаю")
             continue
+        if oblasts and _mostly_foreign(m["text"], [nm for poly in oblasts.values()
+                                                   for nm, _ in _mentioned_names([date], [poly], m["text"])]):
+            log(f"Звірка: {m['time']:%d.%m %H:%M} – більшість назв не з наших областей (тезки), пропускаю")
+            continue
         if changed and _mentioned_names([date], changed, m["text"]):
             continue
-        warn.append(f"{m['time']:%d.%m %H:%M} DeepState: «{m['text'][:160]}» – а біля цієї назви за добу змін на мапі немає.")
+        q = m["text"] if len(m["text"]) <= 400 else m["text"][:400].rsplit(" ", 1)[0] + "…"   # 1.01.2027: без «…» зникала остання назва
+        warn.append(f"{m['time']:%d.%m %H:%M} DeepState: «{q}» – а біля названих пунктів за добу змін на мапі немає.")
     try:
         import change_map
         from shapely.ops import unary_union
