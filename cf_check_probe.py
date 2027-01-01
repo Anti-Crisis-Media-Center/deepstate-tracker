@@ -28,31 +28,34 @@ def q(query, s, u):
     if j.get("errors"): print("GQL ERR", str(j["errors"])[:300]); return []
     z = j["data"]["viewer"]["zones"][0]; return z[list(z)[0]]
 QH = """query($z:String!,$s:Time!,$u:Time!){viewer{zones(filter:{zoneTag:$z}){httpRequestsAdaptiveGroups(limit:10000,
- filter:{datetime_geq:$s,datetime_lt:$u,requestSource:"eyeball"}){count dimensions{userAgent edgeResponseStatus clientRequestPath}}}}}"""
+ filter:{datetime_geq:$s,datetime_lt:$u,requestSource:"eyeball"}){count dimensions{userAgent edgeResponseStatus clientRequestPath securityAction securitySource}}}}}"""
 QF = """query($z:String!,$s:Time!,$u:Time!){viewer{zones(filter:{zoneTag:$z}){firewallEventsAdaptiveGroups(limit:10000,
  filter:{datetime_geq:$s,datetime_lt:$u}){count dimensions{action source description userAgent}}}}}"""
 def chunks(a, b, h=6):
     t = a
     while t < b:
         e = min(t + dt.timedelta(hours=h), b); yield t.strftime("%Y-%m-%dT%H:%M:%SZ"), e.strftime("%Y-%m-%dT%H:%M:%SZ"); t = e
+def pcls(p):
+    p=p or "/"
+    if re.search(r"https?:", p[1:]): return "сміттєвий шлях /https:"
+    if re.search(r"wp-login|xmlrpc|wp-admin|\.env|\.php", p): return "адмінка/php"
+    if re.search(r"\.(js|css|png|jpe?g|webp|gif|svg|ico|woff2?)$", p): return "файли"
+    if "/feed" in p: return "RSS"
+    if p in ("/", ""): return "головна"
+    if re.search(r"/page/|/tag/|/category/|/author/|\?|/search", p): return "архіви/пошук"
+    return "статті/сторінки"
 print(f"Зміна 31.12 13:01 Київ; вікно кожне по {span}")
 for w, (a, b) in WIN.items():
-    agg = C.defaultdict(C.Counter); tot = C.Counter(); page403 = C.Counter()
-    for s, u in chunks(a, b):
-        for x in q(QH, s, u):
-            d = x["dimensions"]; st = d["edgeResponseStatus"]; c = x["count"]; k = cat(d["userAgent"]); agg[k][st] += c; tot[st] += c
-            if st == 403 and k == "браузер":
-                p = d["clientRequestPath"] or ""
-                page403["статті/сторінки" if not re.search(r"\.(js|css|png|jpe?g|webp|gif|svg|ico|woff2?)$|/wp-|/xmlrpc|/\.env|/feed", p) else "службове/файли"] += c
-    T = sum(tot.values())
-    print(f"\n== {w}: всього {T}; 200 {tot[200]}; 304 {tot[304]}; 403 {tot[403]}; 429 {tot[429]}; 520 {tot[520]}; 5xx інші {sum(v for k, v in tot.items() if k >= 500 and k != 520)}")
-    print(f"   403 у браузерів: {dict(page403)}")
-    for k in sorted(agg, key=lambda k: -sum(agg[k].values())):
-        d = agg[k]; n = sum(d.values()); ok = d[200] + d[304] + d[301] + d[302] + d[404] + d[410]
-        print(f"BOT|{w}|{k}|{n}|ok {ok}|403 {d[403]}|429 {d[429]}|5xx {sum(v for kk, v in d.items() if kk >= 500)}")
-    fw = C.Counter()
-    for s, u in chunks(a, b):
-        for x in q(QF, s, u):
-            d = x["dimensions"]; fw[(d["source"], d["action"], (d["description"] or "")[:40], cat(d["userAgent"]))] += x["count"]
-    for (src, act, desc, k), n in fw.most_common(40):
-        print(f"FW|{w}|{src}|{act}|{desc}|{k}|{n}")
+    c403 = C.Counter(); uas = C.Counter()
+    for s_, u in chunks(a, b):
+        for x in q(QH, s_, u):
+            d = x["dimensions"]
+            if d["edgeResponseStatus"] != 403: continue
+            k = cat(d["userAgent"]); ua = d["userAgent"] or ""
+            if k == "браузер":
+                m = re.search(r"Chrome/(\d+)", ua); k += (" Chrome<125" if m and int(m.group(1)) < 125 else (" Chrome>=125" if m else (" Safari/FF/інше")))
+            c403[(k, pcls(d["clientRequestPath"]), d.get("securitySource"), d.get("securityAction"))] += x["count"]
+            if k.startswith("Д "): uas[(k, re.sub(r"[\d.]+", "", ua)[:70])] += x["count"]
+    print(f"\n== {w} 403 розклад")
+    for (k, pc, src, act), n in c403.most_common(45): print(f"R|{w}|{k}|{pc}|{src}|{act}|{n}")
+    for (k, ua), n in uas.most_common(10): print(f"UA|{w}|{k}|{ua}|{n}")
