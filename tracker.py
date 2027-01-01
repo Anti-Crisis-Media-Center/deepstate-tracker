@@ -3021,10 +3021,24 @@ def wait_until(target: datetime) -> None:
         time.sleep(left)
 
 
+def _summary_map(s: dict, rows: list[dict], today: str):
+    """Мапа(и) періоду для підсумку (разом із кадрами відео); тиждень/місяць без змін – «тиха» мапа."""
+    rows_places = {k: [x for r in rows for x in (r.get(f"{k}_newly_places") or "").split("; ") if x] for k in OBLASTS}
+    nets = {k: _net_period(rows, k) for k in OBLASTS}
+    mp = make_change_map(s["kind"], [r["date"] for r in rows], nets, rows_places, f"map_{s['kind']}.jpg",
+                         _change_areas(rows, max(OBLASTS, key=lambda k: abs(nets.get(k) or 0))))
+    if WAVE3 and not mp and period_quiet(rows):   # 9.12 (п. 3): тиждень/місяць без змін – мапа, не обкладинка
+        a_ = (datetime.fromisoformat(rows[0]["date"]) - timedelta(days=1)).strftime("%Y-%m-%d")
+        mp = quiet_period_map(s["kind"], f"за тиждень, {_period_label(a_, today)}" if s["kind"] == "week"
+                              else f"за {s.get('label')}")
+    return mp
+
+
 def run_summaries(now: datetime, state: dict, save=None) -> None:
     today = now.strftime("%Y-%m-%d")
     done = state.setdefault("summaries_done", {})
     history = read_history()
+    prepared = {}   # міні-хвиля 4.01, п. 7: намальовані наперед мапи підсумків
     for s in due_summaries(now):
         if done.get(s["kind"]) == today:
             continue
@@ -3037,17 +3051,16 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
         start = min(r["compared_with"] for r in rows)
         text = build_summary(s["kind"], rows, start, today, s.get("label"))
         publish_at = now.replace(hour=PUBLISH_HOUR, minute=0, second=0, microsecond=0)
+        if WAVE6:
+            # міні-хвиля 4.01, п. 7 (Юля 1.01.2027): мапи й кадри відео малюємо ДО очікування – 1.01 місячне
+            # малювалося 15 хв після 8:20 і вийшло о 8:35, уже після листівки 8:30; 28.12 тижневе – о 8:16 замість 8:10.
+            # Кожен підсумок малюємо перед своїм часом (не всі разом): у дні збігу (1.02, 1.03) тижневе виходить
+            # о 8:10, а місячне малюється після нього й виходить щойно готове (~8:25).
+            log(f"Малюю підсумок ({s['kind']}) наперед…")
+            prepared[s["kind"]] = _summary_map(s, rows, today)
+            log(f"Підсумок ({s['kind']}) намальовано.")
         wait_until(publish_at + timedelta(minutes=SUMMARY_DELAY_MINUTES.get(s["kind"], 0)))
-        rows_places = {k: [x for r in rows for x in (r.get(f"{k}_newly_places") or "").split("; ") if x] for k in OBLASTS}
-        nets = {}
-        for k in OBLASTS:
-            nets[k] = _net_period(rows, k)
-        mp = make_change_map(s["kind"], [r["date"] for r in rows], nets, rows_places, f"map_{s['kind']}.jpg",
-                             _change_areas(rows, max(OBLASTS, key=lambda k: abs(nets.get(k) or 0))))
-        if WAVE3 and not mp and period_quiet(rows):   # 9.12 (п. 3): тиждень/місяць без змін – мапа, не обкладинка
-            a_ = (datetime.fromisoformat(rows[0]["date"]) - timedelta(days=1)).strftime("%Y-%m-%d")
-            mp = quiet_period_map(s["kind"], f"за тиждень, {_period_label(a_, today)}" if s["kind"] == "week"
-                                  else f"за {s.get('label')}")
+        mp = prepared[s["kind"]] if s["kind"] in prepared else _summary_map(s, rows, today)
         # без звуку (12.11); у Telegram – мапа періоду, якщо вона є, інакше обкладинка (рішення Юлі 14.11.2026;
         # до того – завжди обкладинка): мапу з датою охочіше пересилають, а пересилання – головне джерело нових читачів
         problems = map_problems(mp) if os.getenv("MAP_CHECK", "1") == "1" else []
