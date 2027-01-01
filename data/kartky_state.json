@@ -84,7 +84,8 @@
   "2026-12-28": "no-events",
   "2026-12-29": "no-events",
   "2026-12-30": "no-events",
-  "2026-12-31": "no-events"
+  "2026-12-31": "no-events",
+  "2027-01-01": "2027-01-01T08:31+02:00"
  },
  "done": {
   "2026-11-20:3phudm9c5373679quk1i81ojp9_20261120": {
@@ -172,6 +173,14 @@
    "fby": "https://www.facebook.com/414302258746592_1639208558222434",
    "ig": "https://www.instagram.com/p/DhXI0aIlG5q/",
    "threads": "https://www.threads.com/@acmc.ua/post/DhXI1pfAJF0",
+   "stories": "опубліковано: Facebook біла, Facebook жовта, Instagram"
+  },
+  "2027-01-01:158s8r26hfh9dnp5qp2qevlhjo_20270101": {
+   "tg": "https://t.me/acmc_ua/7302",
+   "fb": "https://www.facebook.com/111460408546782_1177744738583163",
+   "fby": "https://www.facebook.com/414302258746592_1646959647447325",
+   "ig": "https://www.instagram.com/p/DhpKYrbj8MS/",
+   "threads": "https://www.threads.com/@acmc.ua/post/DhpKZ4hm6CP",
    "stories": "опубліковано: Facebook біла, Facebook жовта, Instagram"
   }
  },
