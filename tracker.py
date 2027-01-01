@@ -1275,7 +1275,7 @@ def post_fb_yellow(text: str, image: Path, day: str, extra_images: list | None =
 
 
 # 30.11.2026 (Юля): місячний підсумок на жовтій – Reels (найсильніший формат), а не картинка. До автопублікації
-# Reels (хвиля 2) бот картинку на жовту не ставить, а шле текст у «Рілзи» – Юля викладає відео вручну о 12:00.
+# Reels (хвиля 2) бот картинку на жовту не ставить, а шле текст у «Рілзи» – Юля викладає відео вручну ~8:25 (з 22.12 усе зранку).
 # Повернути картинку: YELLOW_MONTH_REELS=0.
 YELLOW_MONTH_REELS = os.getenv("YELLOW_MONTH_REELS", "1") == "1"
 # 6.12.2026 (Юля): тижневі й місячні на білій FB та в Instagram – лише Reels (вручну до 14.12, потім автоматично);
@@ -1288,7 +1288,7 @@ def send_yellow_reels_text(text: str, day: str) -> None:
     """Текст для ручного Reels на жовтій сторінці FB (місячний підсумок) – у гілку «Рілзи»."""
     if not FB_YELLOW or day < FB_YELLOW_FROM:
         return
-    msg = ("📒 Жовта FB – місячний Reels ВРУЧНУ о 12:00 (відео – вище в цій гілці, те саме, що для TikTok). "
+    msg = ("📒 Жовта FB – місячний Reels ВРУЧНУ ~8:25, одразу як прийде відео (відео – вище в цій гілці, те саме, що для TikTok). "
            "Без хештегів. Текст:\n\n" + text + "\n\n💬 Перший коментар:\n" + fb_summary_comment(True))
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
@@ -2702,7 +2702,7 @@ def send_tiktok_pack(kind: str, rows: list[dict], cover: Path, date_label: str, 
         msgs.append(("🎵 TIKTOK", caption))
         msgs.append(("▶️ YOUTUBE – SHORTS", yt))
         if texts.get("yellow"):
-            msgs.append(("📒 FACEBOOK – ЖОВТА СТОРІНКА" + (" (вручну о 12:00)" if texts.get("yellow_manual") else ""),
+            msgs.append(("📒 FACEBOOK – ЖОВТА СТОРІНКА" + (" (вручну ~8:25, одразу як прийде відео)" if texts.get("yellow_manual") else ""),
                          texts["yellow"] + "\n\n💬 Перший коментар:\n" + fb_summary_comment(True) + nt("yellow")))
         if texts.get("white"):
             msgs.append(("📘 FACEBOOK – БІЛА СТОРІНКА",
@@ -3092,7 +3092,7 @@ def run_summaries(now: datetime, state: dict, save=None) -> None:
                                                  image_url=threads_url_for(mp) if mp else None, reply=True,
                                                  extra_urls=[threads_url_for(x) for x in EXTRA_MAPS.get(mp, [])]))
         # 6.12.2026 (Юля, тест до 13.01): тижневі на жовтій по черзі – 30.11 картинка, 7.12 Reels, 14.12 картинка,
-        # 21.12 Reels, 28.12 картинка. У тиждень Reels бот картинку не ставить, а шле текст у «Рілзи» (вручну о 12:00)
+        # 21.12 Reels, 28.12 картинка. У тиждень Reels бот картинку не ставить, а шле текст у «Рілзи» (вручну ~8:25)
         yellow_reels = (s["kind"] == "month" and YELLOW_MONTH_REELS) or (s["kind"] == "week" and today in YELLOW_WEEK_REELS)
         if not yellow_reels:
             step("Жовта FB", lambda: post_fb_yellow(build_yellow_summary(s["kind"], rows, s.get("label")),
