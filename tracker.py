@@ -1880,25 +1880,12 @@ def localize_messages(messages: list[dict], date: str, results: dict) -> list[di
         out.append({**m, "text": f"Повідомлено {what} поблизу: {', '.join(names)}.", "retold": True})
     return out
 
-def _mostly_foreign(text: str, ours: list[str]) -> bool:
-    """1.01.2027: «звільнили Водяне, Аниськине… поблизу Вільхуватки та Купиного… Устинівки та Шев'яківки» –
-    Харківщина, але Водяне є й на Донеччині, Устинівка – на Луганщині. Якщо більшість назв у повідомленні
-    не з наших областей, це тезки – повідомлення про іншу область."""
-    words = []
-    for mt in re.finditer(r"(?<![\w'’ʼ])[А-ЯІЇЄҐ][а-яіїєґ'’ʼ-]{2,}", text):
-        if mt.group(0) in _MSG_STOP:
-            continue
-        if mt.start() == 0 or text[max(0, mt.start() - 2):mt.start()].strip() in (".", "!", "?", ":"):
-            continue   # перше слово речення
-        words.append(mt.group(0))
-    if not words:
-        return False
-    mine = sum(1 for w in words if any(re.fullmatch(_name_rx(nm.split()[0]), w) for nm in ours))
-    return mine * 2 < len(words)
+FRONT_NEAR_KM = 15   # 1.01.2027: тезки (Водяне, Устинівка) – за 26–130 км від сірої зони; справжні пункти фронту – до ~5 км
 
 
 def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: str, places: list,
-                        grey: dict | None = None, oblasts: dict | None = None) -> tuple[list, list]:
+                        grey: dict | None = None, oblasts: dict | None = None,
+                        front_zone=None) -> tuple[list, list]:
     """Звірка мапи з повідомленнями DeepState (хвиля 2, увімкнено 3.12.2026). Внутрішня – читачі не бачать.
     ⚠️ warn: DeepState написав про нашу область, а біля названого пункту за добу змін на мапі немає
        (може означати, що мапа оновиться пізніше або ми не так зіставили назву) – одразу в гілку «DeepState».
@@ -1922,10 +1909,11 @@ def crosscheck_messages(raw: list[dict], used: list[dict], results: dict, date: 
         if oblasts and not any(_mentioned_names([date], [poly], m["text"]) for poly in oblasts.values()):
             log(f"Звірка: {m['time']:%d.%m %H:%M} – назва не з наших областей, пропускаю")
             continue
-        if oblasts and _mostly_foreign(m["text"], [nm for poly in oblasts.values()
-                                                   for nm, _ in _mentioned_names([date], [poly], m["text"])]):
-            log(f"Звірка: {m['time']:%d.%m %H:%M} – більшість назв не з наших областей (тезки), пропускаю")
-            continue
+        if oblasts and front_zone is not None and not front_zone.is_empty:
+            ours = [pt for poly in oblasts.values() for _, pt in _mentioned_names([date], [poly], m["text"])]
+            if ours and all(front_zone.distance(pt) * 111 * 0.67 > FRONT_NEAR_KM for pt in ours):
+                log(f"Звірка: {m['time']:%d.%m %H:%M} – наші назви далеко від фронту (тезки з іншої області), пропускаю")
+                continue
         if changed and _mentioned_names([date], changed, m["text"]):
             continue
         q = m["text"] if len(m["text"]) <= 400 else m["text"][:400].rsplit(" ", 1)[0] + "…"   # 1.01.2027: без «…» зникала остання назва
@@ -3929,7 +3917,9 @@ def main() -> int:
     raw_messages = messages
     messages = localize_messages(messages, today, results)
     try:   # звірка мапи з повідомленнями DeepState – внутрішня, на публікацію не впливає (3.12.2026)
-        cc_warn, cc_info = crosscheck_messages(raw_messages, messages, results, today, places, grey, oblasts)
+        from shapely.ops import unary_union as _uu
+        _fz = _uu([g for g in unknown.values() if g is not None and not g.is_empty]) if unknown else None
+        cc_warn, cc_info = crosscheck_messages(raw_messages, messages, results, today, places, grey, oblasts, _fz)
     except Exception as e:  # noqa: BLE001
         log(f"Звірка з повідомленнями не вдалася: {e}")
         cc_warn, cc_info = [], []
