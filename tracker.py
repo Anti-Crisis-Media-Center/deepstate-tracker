@@ -3322,6 +3322,9 @@ def _cluster_names(dates: list[str], keys: list[str], grp, has: dict) -> "Names"
         allc += [n for n in cand if n not in allc]
         occ += [x for x in oa if x in cand and ho]
         deocc += [x for x in da if x in cand and hd]
+    if WAVE6 and occ and deocc:   # 1.01.2027 (Юля): першими – найбільша деокупована й найбільша окупована, щоб
+        lead = [deocc[0]] + [occ[0]] if occ[0] != deocc[0] else [deocc[0]]   # у «Поблизу» було видно обидва напрямки
+        allc = lead + [n for n in allc if n not in lead]
     nm_ = Names(allc)
     nm_.occ, nm_.deocc = occ, deocc
     return nm_

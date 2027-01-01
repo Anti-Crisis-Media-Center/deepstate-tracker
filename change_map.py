@@ -1098,6 +1098,11 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         yy = (v_names_y + li * (tsz + 10)) if vh else ty0 + 58 - tsz + li * (tsz + 10)
         xx = ox
         two_way = bool(blue_label) or bool(red_label)   # обидва напрямки: кольорові лише назви, решта – біла
+        if WAVE6 and two_way and li == 0 and ln.startswith("Поблизу: "):
+            # 1.01.2027 (Юля): колір має сенс, лише коли в рядку видно обидва напрямки; вліз один – усе біле
+            _vis = [x.split(" та ще ")[0] for x in ln[len("Поблизу: "):].split(" · ")]
+            if not (set(_vis) & set(blue_label or []) and set(_vis) & set(red_label or [])):
+                two_way, blue_label, red_label = False, [], []
         name_col = head_color or (V_NAMES_COLOR if vh else NEW)
         if li == 0 and ln.startswith("Поблизу: "):   # «Поблизу:» – нежирним, назви – жирним
             d.text((xx, yy), "Поблизу: ", font=_font("500", tsz),
@@ -1147,8 +1152,16 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         _fw = lambda k_, nb_, rs_: _font("800", nb_) if k_ == "n" else _font("800" if k_ == "b" else "500", rs_)
         while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:
             nb, rs = nb - 4, max(28, rs - 2)
+        _b0, _st = v_sub_y + vnum, (num_step if (WAVE4 and intro and vhead) else (vnum + 10))
+        if WAVE6 and WAVE4 and intro and vhead and title and "names" in _hb and len(rows_) > 1:
+            # 1.01.2027 (Юля): рядки зменшеним шрифтом стояли з кроком для повного – між ними було ширше,
+            # ніж до «Поблизу». Тепер однакові проміжки від періоду до «Поблизу».
+            _n, _hr = len(rows_), _cap(nb) + _desc(rs)
+            _top = (_hb["date"] + _desc(DATE_SIZE)) if "date" in _hb else (v_sub_y + vnum - _cap(vnum) - HEAD_GAP)
+            _g = (_hb["names"] - _cap(t_size) - _top - _n * _hr) / (_n + 1)
+            _b0, _st = _top + _g + _cap(nb), _hr + _g
         for ri, r_ in enumerate(rows_):
-            yb, xx = v_sub_y + vnum + ri * (num_step if (WAVE4 and intro and vhead) else (vnum + 10)), ox
+            yb, xx = _b0 + ri * _st, ox
             for t_, k_, col_ in r_:
                 d.text((xx, yb), t_, font=_fw(k_, nb, rs), fill=col_, anchor="ls")
                 xx += d.textlength(t_, font=_fw(k_, nb, rs))
