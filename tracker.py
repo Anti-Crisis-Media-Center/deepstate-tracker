@@ -3363,11 +3363,12 @@ def _make_cluster_maps(kind: str, dates: list[str], oblast_km2: dict, oblast_pla
         cross = None
         if len(keys) > 1:
             rows = []
-            for k in keys:   # спершу деокупація; якщо в області обидва напрямки – більший
+            for k in keys:   # 1.01.2027 (Юля, місяць грудень): обидва напрямки кожної області – окуповане не губимо
                 o_, f_ = bd[k]
-                rows.append((OBLASTS[k]["short"], f"{fmt_km2(f_ if f_ >= o_ else o_)} км²",
-                             "деокупованими" if f_ >= o_ else "окупованими"))
-            rows.sort(key=lambda r: r[2] != "деокупованими")
+                if f_ >= 0.01:
+                    rows.append((OBLASTS[k]["short"], f"{fmt_km2(f_)} км²", "деокупованими"))
+                if o_ >= 0.01:
+                    rows.append((OBLASTS[k]["short"], f"{fmt_km2(o_)} км²", "окупованими"))
             cross = {"rows": rows}
         mp = _make_one_map(kind, dates, {key: net}, oblast_places, name_i, areas,
                            {key: tuple(bd[key])}, key_override=key, files_override=fl, pn_override=nm_i,

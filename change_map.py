@@ -230,7 +230,7 @@ def head_baselines(i_lines: list, isz: int, date_line: bool, vnum: int, two_rows
     if date_line:
         out["date"] = nxt(_cap(DATE_SIZE, "500")); prev_desc = _desc(DATE_SIZE)
     out["num"] = [nxt(_cap(vnum))]; prev_desc = _desc(REST_SIZE)
-    if two_rows:
+    for _ in range(int(two_rows)):   # True = 1 додатковий рядок; 2 – коли в шапці три рядки (1.01.2027)
         out["num"].append(nxt(_cap(vnum))); prev_desc = _desc(REST_SIZE)
     if has_names:
         out["names"] = nxt(_cap(nsz)); prev_desc = _desc(nsz)
@@ -368,7 +368,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
     # хвиля 2 (5.12.2026): шапка мапи-картинки в стилі відео – спершу цифра, потім «Поблизу: назви» (білі)
     vh = vertical or vhead
     # міні-хвиля 4.01: мапа ділянки на межі областей – два рядки «Донеччина: … / Луганщина: …» (obl_rows)
-    _tr = _two_rows(subtitle) or bool(obl_rows)
+    _tr = (max(1, len(obl_rows) - 1) if obl_rows else False) or _two_rows(subtitle)   # 1.01.2027: до 3 рядків (обидва напрямки)
     steps = _load_steps(change_files, oblast_key) if change_files else []
     if not steps and frame_override is None:
         return None
@@ -1142,7 +1142,7 @@ def render(change_files: list[Path], out: Path, title: str, subtitle: str, size:
         # міні-хвиля 4.01 (Юля 28.12): ділянка на межі – «Донеччина: 50,13 км² позначено деокупованими» /
         # «Луганщина: 16,80 км² позначено деокупованими»; назва області звичайним шрифтом, цифра й слово – жирні
         rows_ = [[(f"{lab}: ", "r", WHITE), (num, "n", WHITE), (" позначено ", "r", WHITE), (wd, "b", WHITE)]
-                 for lab, num, wd in obl_rows[:2]]
+                 for lab, num, wd in obl_rows[:3]]
         nb, rs = vnum, 38
         _fw = lambda k_, nb_, rs_: _font("800", nb_) if k_ == "n" else _font("800" if k_ == "b" else "500", rs_)
         while nb > 40 and max(sum(d.textlength(t_, font=_fw(k_, nb, rs)) for t_, k_, _ in r_) for r_ in rows_) > hw:
