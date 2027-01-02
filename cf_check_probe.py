@@ -21,6 +21,19 @@ GOOD = {"Googlebot": "Googlebot", "bingbot": "bingbot", "facebookexternalhit": "
         "Make": "Make/", "ChatGPT-User": "ChatGPT-User", "Claude-User": "Claude-User", "PerplexityBot": "PerplexityBot",
         "ukr.net (PJD)": "PJD", "Go-http-client": "Go-http-client"}
 BOTWORDS = ["bot", "crawl", "spider", "http", "python", "curl", "facebookexternal", "make/", "pjd", "java", "go-"]
+print("===== 520 і 5xx по годинах (Київ)")
+import collections
+hh = collections.Counter(); h5 = collections.Counter(); ht = collections.Counter()
+rows = gql(Q % "datetimeHour edgeResponseStatus", {"z": z, "a": "2026-12-31T15:00:00Z", "b": "2027-01-02T09:00:00Z"})
+for r in rows:
+    h = r["dimensions"]["datetimeHour"]; st_ = r["dimensions"]["edgeResponseStatus"]; n = r["count"]
+    ht[h] += n
+    if st_ == 520: hh[h] += n
+    if st_ >= 500: h5[h] += n
+for h in sorted(ht):
+    k = (dt.datetime.strptime(h, "%Y-%m-%dT%H:%M:%SZ") + dt.timedelta(hours=2)).strftime("%d.%m %H")
+    print(k, ht[h], "520:", hh[h], f"{round(hh[h]/ht[h]*100,1)}%")
+raise SystemExit
 for name, (a, b) in W.items():
     print("\n=====", name)
     rows = gql(Q % "userAgent edgeResponseStatus clientRequestPath", {"z": z, "a": a, "b": b})
