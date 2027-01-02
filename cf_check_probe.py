@@ -1,8 +1,14 @@
-import os, json, requests, datetime as dt
+import os, re, json, requests, datetime as dt
 from collections import Counter, defaultdict
-T = os.environ["CF_ZONE_TOKEN"]; H = {"Authorization": f"Bearer {T}"}
+raw = os.getenv("CF_ZONE_TOKEN", ""); T = max(re.findall(r"[A-Za-z0-9_-]{30,}", raw), key=len); H = {"Authorization": f"Bearer {T}"}
 z = requests.get("https://api.cloudflare.com/client/v4/zones", params={"name": "acmc.ua"}, headers=H, timeout=30).json()["result"][0]["id"]
 def gql(q, v):
+    a = dt.datetime.strptime(v["a"], "%Y-%m-%dT%H:%M:%SZ"); b = dt.datetime.strptime(v["b"], "%Y-%m-%dT%H:%M:%SZ"); out = []
+    while a < b:
+        e = min(a + dt.timedelta(hours=3), b)
+        out += gql1(q, {"z": v["z"], "a": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "b": e.strftime("%Y-%m-%dT%H:%M:%SZ")}); a = e
+    return out
+def gql1(q, v):
     r = requests.post("https://api.cloudflare.com/client/v4/graphql", json={"query": q, "variables": v}, headers=H, timeout=90).json()
     if r.get("errors"): print("ERR", r["errors"][:1]); return []
     return r["data"]["viewer"]["zones"][0]["g"]
